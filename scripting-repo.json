@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "scripts": [
+    {
+      "slug": "ai-usage",
+      "path": "AI Usage",
+      "tags": ["ai", "usage", "dashboard", "widget"]
+    },
+    {
+      "slug": "github-stars",
+      "path": "GitHub Stars",
+      "tags": ["github", "stars", "developer", "productivity"]
+    },
+    {
+      "slug": "icon-library",
+      "path": "Icon Library",
+      "tags": ["icons", "github", "developer", "utility"]
+    },
+    {
+      "slug": "itemory",
+      "path": "Itemory",
+      "tags": ["inventory", "personal", "tracking"]
+    }
+  ]
+}
