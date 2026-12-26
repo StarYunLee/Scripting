@@ -6,8 +6,17 @@ async function refreshProviderIntent(provider: ProviderId): Promise<void> {
   await runIntentRefresh({ kind: "provider", provider });
 }
 
-async function refreshAllIntent(): Promise<void> {
-  await runIntentRefresh({ kind: "all" });
+/** 看板按钮携带的尺寸上限：Small 2 / Medium 4 / Large 8 / Extra Large portrait 12。 */
+export type RefreshAIUsageAllParams = { limit?: number; demo?: boolean } | undefined;
+
+/**
+ * 沿用已在系统中可用的 RefreshAIUsageAllIntent 名称（实测按钮能拉起它），
+ * 只通过参数区分范围：看板按钮传 limit，只刷新看板显示的账号；
+ * 不带参数时同样按看板最大容量处理，保持按钮语义稳定。
+ */
+async function refreshAllIntent(params: RefreshAIUsageAllParams): Promise<void> {
+  if (params?.demo) return;
+  await runIntentRefresh({ kind: "dashboard", limit: params?.limit });
 }
 
 export const RefreshAIUsageCodexIntent = AppIntentManager.register({
@@ -76,8 +85,8 @@ export const RefreshAIUsageDeepSeekIntent = AppIntentManager.register({
   perform: async () => refreshProviderIntent("deepseek"),
 });
 
-export const RefreshAIUsageAllIntent = AppIntentManager.register({
+export const RefreshAIUsageAllIntent = AppIntentManager.register<RefreshAIUsageAllParams>({
   name: "RefreshAIUsageAllIntent",
   protocol: AppIntentProtocol.AppIntent,
-  perform: async () => refreshAllIntent(),
+  perform: async (params) => refreshAllIntent(params),
 });

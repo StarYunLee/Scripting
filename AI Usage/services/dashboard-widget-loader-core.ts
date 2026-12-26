@@ -10,7 +10,12 @@ import type { LoadedWidgetSnapshot } from "./widget-account-loader-core";
 import type { WidgetReloadPolicy } from "./widget-refresh-planner";
 import { widgetRefreshStatusText } from "./widget-refresh-planner";
 import { parseWidgetFamily } from "../widget/family";
-import { dashboardAccountCap } from "../widget/dashboard/model";
+import {
+  dashboardAccountCap,
+  selectDashboardVisibleCards,
+} from "../widget/dashboard/model";
+
+export const DASHBOARD_AUTOMATIC_BATCH_SIZE = 2;
 
 export type DashboardReloadPolicy = WidgetReloadPolicy;
 
@@ -60,11 +65,21 @@ export function dashboardWidgetCandidateCards(
   family: string,
 ): UsageCard[] {
   const kind = parseWidgetFamily(family);
-  return kind ? cards.slice(0, dashboardAccountCap(kind)) : [];
+  return kind ? selectDashboardVisibleCards(cards, dashboardAccountCap(kind)) : [];
+}
+
+/** 无有效缓存的账号单独排队，不占用当前尺寸的可见名额。由执行器限制单轮取数。 */
+export function dashboardWidgetBootstrapCards(cards: UsageCard[]): UsageCard[] {
+  return cards.filter((card) =>
+    card.windows.length === 0 &&
+    (!card.fetchedAt || !Number.isFinite(Date.parse(card.fetchedAt))),
+  );
 }
 
 export async function executeDashboardWidgetRefresh(input: {
   cards: UsageCard[];
+  /** 仅来自尚无缓存的隐藏窗口账号，不包括用户显式隐藏的账号。 */
+  bootstrapCards?: UsageCard[];
   reloadMinutes: number;
   now: number;
   readMetadata(
@@ -77,8 +92,17 @@ export async function executeDashboardWidgetRefresh(input: {
     reloadMinutes: number;
   }): Promise<DashboardLoadedAccount>;
 }): Promise<DashboardRefreshResult> {
+  const bootstrapKeys = new Set<string>();
+  const allCards = input.cards.slice();
+  const knownKeys = new Set(allCards.map((card) => card.key));
+  for (const card of dashboardWidgetBootstrapCards(input.bootstrapCards || [])) {
+    if (knownKeys.has(card.key)) continue;
+    knownKeys.add(card.key);
+    bootstrapKeys.add(card.key);
+    allCards.push(card);
+  }
   const metadataByKey = new Map<string, WidgetRefreshMetadata>();
-  const planningAccounts = input.cards.map((card) => {
+  const planningAccounts = allCards.map((card) => {
     const metadata = input.readMetadata(card.provider, card.accountId);
     metadataByKey.set(card.key, metadata);
     return {
@@ -95,7 +119,7 @@ export async function executeDashboardWidgetRefresh(input: {
     now: input.now,
   });
 
-  const cards = input.cards.slice();
+  const cards = allCards.slice();
   for (const card of cards) {
     const metadata = metadataByKey.get(card.key);
     if (!metadata) {
@@ -125,12 +149,17 @@ export async function executeDashboardWidgetRefresh(input: {
     if (index >= 0) cards[index] = errorCard(cards[index], message);
   }
 
-  const candidates: DashboardWidgetRefreshAccountPlan[] =
-    initial.candidates.slice(0, 2);
+  const visibleDue = initial.candidates.filter((candidate) => !bootstrapKeys.has(candidate.key));
+  const bootstrapDue = initial.candidates.filter((candidate) => bootstrapKeys.has(candidate.key));
+  // 两类都有到期任务时各取一个，保证缺缓存账号不会挤掉全部可见刷新名额。
+  // 只有一类到期时用满剩余名额，单轮总请求和并发都不超过 2。
+  const candidates: DashboardWidgetRefreshAccountPlan[] = visibleDue.length && bootstrapDue.length
+    ? [visibleDue[0], bootstrapDue[0]]
+    : [...visibleDue, ...bootstrapDue].slice(0, DASHBOARD_AUTOMATIC_BATCH_SIZE);
   const loadedByKey = new Map<string, DashboardLoadedAccount>();
   const settled = await runWithConcurrency(
     candidates,
-    2,
+    DASHBOARD_AUTOMATIC_BATCH_SIZE,
     async (candidate) => ({
       candidate,
       loaded: await input.loadAccount({

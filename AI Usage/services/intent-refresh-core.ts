@@ -1,8 +1,11 @@
 import type { ProviderId } from "../models";
 import type { RefreshSummary } from "./refresh";
+import { normalizeDashboardRefreshLimit } from "./dashboard-refresh-scope";
 
 export type IntentRefreshScope =
-  { kind: "all" } | { kind: "provider"; provider: ProviderId };
+  | { kind: "all" }
+  | { kind: "dashboard"; limit?: number }
+  | { kind: "provider"; provider: ProviderId };
 
 type IntentRefreshLog = {
   level: "info" | "warning" | "error";
@@ -16,10 +19,47 @@ type IntentRefreshLog = {
 
 export type IntentRefreshDependencies = {
   refreshAll(): Promise<RefreshSummary>;
+  refreshDashboard(limit: number): Promise<RefreshSummary>;
   refreshProvider(provider: ProviderId): Promise<RefreshSummary>;
-  requestWidgetReload(): boolean;
+  requestWidgetReload(): boolean | void;
   writeLog(input: IntentRefreshLog): void;
 };
+
+type IntentRefreshLabels = {
+  event: string;
+  success: string;
+  failure: string;
+};
+
+function labelsFor(scope: IntentRefreshScope): IntentRefreshLabels {
+  if (scope.kind === "all") {
+    return {
+      event: "refresh_all",
+      success: "全部刷新完成",
+      failure: "全部刷新失败",
+    };
+  }
+  if (scope.kind === "dashboard") {
+    return {
+      event: "refresh_dashboard",
+      success: "看板刷新完成",
+      failure: "看板刷新失败",
+    };
+  }
+  return { event: "refresh", success: "Intent 刷新完成", failure: "Intent 刷新失败" };
+}
+
+function perform(
+  scope: IntentRefreshScope,
+  dependencies: IntentRefreshDependencies,
+  dashboardLimit: number,
+): Promise<RefreshSummary> {
+  if (scope.kind === "all") return dependencies.refreshAll();
+  if (scope.kind === "dashboard") {
+    return dependencies.refreshDashboard(dashboardLimit);
+  }
+  return dependencies.refreshProvider(scope.provider);
+}
 
 export function createIntentRefreshRunner(
   dependencies: IntentRefreshDependencies,
@@ -27,25 +67,34 @@ export function createIntentRefreshRunner(
   return async function runIntentRefresh(
     scope: IntentRefreshScope,
   ): Promise<RefreshSummary> {
+    const labels = labelsFor(scope);
+    const dashboardLimit =
+      scope.kind === "dashboard"
+        ? normalizeDashboardRefreshLimit(scope.limit)
+        : 0;
+    let shouldReload = true;
     try {
-      const summary =
-        scope.kind === "all"
-          ? await dependencies.refreshAll()
-          : await dependencies.refreshProvider(scope.provider);
-      dependencies.requestWidgetReload();
+      const summary = await perform(scope, dependencies, dashboardLimit);
+      if (summary.skipped) {
+        shouldReload = false;
+        dependencies.writeLog({
+          level: "info",
+          source: "intent",
+          category: "refresh",
+          event: `intent.${labels.event}.skipped`,
+          message: "看板刷新仍在进行，已忽略重复点击",
+        });
+        return summary;
+      }
+      const scopeDetail =
+        scope.kind === "dashboard" ? `（上限 ${dashboardLimit} 个账号）` : "";
       dependencies.writeLog({
         level: summary.failed ? "warning" : "info",
         source: "intent",
         category: "refresh",
-        event:
-          scope.kind === "all"
-            ? "intent.refresh_all.completed"
-            : "intent.refresh.completed",
+        event: `intent.${labels.event}.completed`,
         provider: scope.kind === "provider" ? scope.provider : undefined,
-        message:
-          scope.kind === "all"
-            ? `全部刷新完成：成功 ${summary.succeeded}，失败 ${summary.failed}`
-            : `Intent 刷新完成：成功 ${summary.succeeded}，失败 ${summary.failed}`,
+        message: `${labels.success}${scopeDetail}：成功 ${summary.succeeded}，失败 ${summary.failed}`,
       });
       return summary;
     } catch (error) {
@@ -53,15 +102,15 @@ export function createIntentRefreshRunner(
         level: "error",
         source: "intent",
         category: "refresh",
-        event:
-          scope.kind === "all"
-            ? "intent.refresh_all.failed"
-            : "intent.refresh.failed",
+        event: `intent.${labels.event}.failed`,
         provider: scope.kind === "provider" ? scope.provider : undefined,
-        message: scope.kind === "all" ? "全部刷新失败" : "Intent 刷新失败",
+        message: labels.failure,
         code: error instanceof Error ? error.name : "unknown",
       });
       throw error;
+    } finally {
+      // 仅在真实执行结束后统一通知，成功与异常共用同一条重载路径。
+      if (shouldReload) dependencies.requestWidgetReload();
     }
   };
 }

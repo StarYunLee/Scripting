@@ -16,6 +16,16 @@ import type { NormalizedUsageSnapshot } from "./usage-model";
 import { PROVIDER_IDS, type ProviderId } from "../models";
 import { writeLog, flushRunRecordBatch, type RunRecord } from "./logger";
 import { runWithConcurrency } from "./refresh-batches";
+import {
+  DASHBOARD_REFRESH_ACCOUNT_LIMIT,
+  normalizeDashboardRefreshLimit,
+} from "./dashboard-refresh-scope";
+import {
+  applyDashboardWidgetPreferences,
+  readDashboardWidgetPreferences,
+} from "./dashboard-widget-prefs";
+import { listAuthorizedWidgetCards } from "./widget-cards";
+import { selectDashboardVisibleCards } from "../widget/dashboard/model";
 
 export type RefreshTarget = {
   provider: ProviderId;
@@ -46,6 +56,7 @@ export type RefreshSummary = {
   succeeded: number;
   failed: number;
   outcomes: RefreshOutcome[];
+  skipped?: "already_running";
 };
 
 const refreshSingleFlight = createRefreshSingleFlight();
@@ -256,7 +267,11 @@ export type RefreshBatchCallbacks = {
   onResult?: (outcome: RefreshOutcome) => void | Promise<void>;
 };
 
-const REFRESH_BATCH_SIZE = 3;
+/**
+ * 单轮并发刷新的账号数。
+ * 取 6 后，极端规模的 12 个账号只需两批（6 + 6），比并发 3 时的四批少一半批次等待。
+ */
+const REFRESH_BATCH_SIZE = 6;
 
 export async function refreshAccounts(
   targets: RefreshTarget[],
@@ -330,4 +345,40 @@ export async function refreshAllAuthorizedAccounts(
     }
   }
   return refreshAccounts(targets, options, callbacks);
+}
+
+/**
+ * 桌面看板小组件刷新按钮的账号范围：与看板实际展示的账号保持一致
+ *（同一条 卡片列表 → 看板偏好过滤/排序 → 有窗口才显示 → 截断到尺寸容量 的管线）。
+ * 无缓存账号由自动轮换或 App 内刷新获取首份数据，不扩展这个按钮的可见范围。
+ *
+ * `limit` 缺省为各尺寸中的最大展示容量（Extra Large portrait 12），
+ * 具体尺寸的按钮由 `dashboardRefreshLimit(family)` 传入 2 / 4 / 8 / 12。
+ */
+export function collectDashboardRefreshTargets(
+  limit: number = DASHBOARD_REFRESH_ACCOUNT_LIMIT,
+): RefreshTarget[] {
+  invalidateUsageRuntime();
+  const cap = normalizeDashboardRefreshLimit(limit);
+  const ordered = applyDashboardWidgetPreferences(
+    listAuthorizedWidgetCards(),
+    readDashboardWidgetPreferences("live"),
+  );
+  const visible = selectDashboardVisibleCards(ordered, cap);
+  return visible.map((card) => ({
+    provider: card.provider,
+    profileId: card.accountId,
+  }));
+}
+
+export async function refreshDashboardAccounts(
+  options: RefreshOptions,
+  limit: number = DASHBOARD_REFRESH_ACCOUNT_LIMIT,
+  callbacks: RefreshBatchCallbacks = {},
+): Promise<RefreshSummary> {
+  return refreshAccounts(
+    collectDashboardRefreshTargets(limit),
+    options,
+    callbacks,
+  );
 }

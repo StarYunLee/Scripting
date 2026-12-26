@@ -9,9 +9,18 @@ import { parseWidgetFamily } from "./family";
 import type { WidgetDataSource } from "./parameter";
 import {
   dashboardWidgetCandidateCards as dashboardWidgetCandidateCardsCore,
+  dashboardWidgetBootstrapCards,
+  executeDashboardWidgetRefresh,
   type DashboardReloadPolicy,
 } from "../services/dashboard-widget-loader-core";
+import { getWidgetRefreshMetadata } from "../services/widget-refresh-metadata";
+import { loadWidgetAccountSnapshot } from "../services/widget-account-loader";
 import { resolveWidgetReloadPolicy } from "../services/widget-refresh-planner";
+import {
+  readDashboardRefreshState,
+  isDashboardRefreshActive,
+  DASHBOARD_REFRESH_ACTIVE_WINDOW_MS,
+} from "../services/dashboard-refresh-state";
 
 export type DashboardWidgetData = {
   cards: UsageCard[];
@@ -72,14 +81,48 @@ export async function loadDashboardWidgetUsage(input: {
       reloadPolicy: { policy: "never" },
     };
   }
-  // Dashboard 小组件切为纯本地快照模式（Zero-Network）：
-  // 保留全量可用卡片传递给视图，以便准确计算各尺寸的 hiddenAccountCount（“另有 x 个账号”）；
-  // 0ms 响应，改配置与样式秒级刷新；数据更新收口至 App 前台与桌面手动刷新按钮。
+  const manualRefresh = readDashboardRefreshState();
+  if (isDashboardRefreshActive(manualRefresh)) {
+    // 手动刷新执行期间只读缓存，避免同时发起自动联网；过期后重新规划自动刷新。
+    return {
+      cards: selected,
+      labelAccounts: raw,
+      hasErrors: selected.some((card) => card.source === "error"),
+      display: preferences.display,
+      reloadPolicy: {
+        policy: "after",
+        date: new Date(new Date(manualRefresh!.startedAt).getTime() + DASHBOARD_REFRESH_ACTIVE_WINDOW_MS),
+      },
+    };
+  }
+  // 手动模式（reloadMinutes <= 0）：纯本地快照模式，不发网络请求。
+  if (input.reloadMinutes <= 0) {
+    return {
+      cards: selected,
+      labelAccounts: raw,
+      hasErrors: selected.some((card) => card.source === "error"),
+      display: preferences.display,
+      reloadPolicy: fallbackReloadPolicy(input.reloadMinutes),
+    };
+  }
+  // 自动刷新模式：每次最多并发请求 2 个到期账号，实际耗时取决于网络与 provider。
+  const candidates = dashboardWidgetCandidateCards(selected, input.family);
+  const result = await executeDashboardWidgetRefresh({
+    cards: candidates,
+    bootstrapCards: dashboardWidgetBootstrapCards(selected),
+    reloadMinutes: input.reloadMinutes,
+    now: Date.now(),
+    readMetadata: getWidgetRefreshMetadata,
+    loadAccount: loadWidgetAccountSnapshot,
+  });
+  const refreshedByKey = new Map(result.cards.map((card) => [card.key, card]));
+  const mergedRaw = raw.map((card) => refreshedByKey.get(card.key) || card);
+  const finalSelected = applyDashboardWidgetPreferences(mergedRaw, preferences);
   return {
-    cards: selected,
-    labelAccounts: raw,
-    hasErrors: selected.some((card) => card.source === "error"),
+    cards: finalSelected,
+    labelAccounts: mergedRaw,
+    hasErrors: finalSelected.some((card) => card.source === "error"),
     display: preferences.display,
-    reloadPolicy: fallbackReloadPolicy(input.reloadMinutes),
+    reloadPolicy: result.reloadPolicy,
   };
 }

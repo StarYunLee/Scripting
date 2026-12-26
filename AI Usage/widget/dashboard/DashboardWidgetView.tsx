@@ -14,6 +14,8 @@ import {
   readDashboardWidgetPreferences,
   type DashboardWidgetDisplayPreferences,
 } from "../../services/dashboard-widget-prefs";
+import { dashboardRefreshLimit } from "../../services/dashboard-refresh-scope";
+import { isDemoAccountId } from "../../services/demo";
 import {
   planDashboard,
   type DashboardAccount,
@@ -185,14 +187,15 @@ function AccountCell(props: {
   );
 }
 
-function latestCommonRefreshText(accounts: DashboardAccount[]): string {
+/** 底栏显示当前尺寸可见账号中最近一次有效的数据更新时间。 */
+function latestRefreshText(accounts: DashboardAccount[]): string {
   const times = accounts
     .map((account) =>
       account.fetchedAt ? new Date(account.fetchedAt).getTime() : NaN,
     )
     .filter((value) => Number.isFinite(value));
   if (!times.length) return "暂无刷新时间";
-  const date = new Date(Math.min(...times));
+  const date = new Date(Math.max(...times));
   const hour = String(date.getHours()).padStart(2, "0");
   const minute = String(date.getMinutes()).padStart(2, "0");
   return `${hour}:${minute} 刷新`;
@@ -231,6 +234,8 @@ function DashboardFooter(props: {
   hiddenAccountCount: number;
   hasErrors?: boolean;
   refreshText: string;
+  refreshLimit: number;
+  demo: boolean;
 }) {
   return (
     <HStack alignment="center" frame={{ maxWidth: "infinity" }}>
@@ -259,7 +264,10 @@ function DashboardFooter(props: {
         >
           {props.refreshText}
         </Text>
-        <Button intent={RefreshAIUsageAllIntent(undefined)} buttonStyle="plain">
+        <Button
+          intent={RefreshAIUsageAllIntent({ limit: props.refreshLimit, demo: props.demo })}
+          buttonStyle="plain"
+        >
           <Image
             systemName="arrow.triangle.2.circlepath"
             font={9}
@@ -310,7 +318,9 @@ function SmallDashboard(props: {
       <DashboardFooter
         hiddenAccountCount={props.plan.hiddenAccountCount}
         hasErrors={props.hasErrors}
-        refreshText={latestCommonRefreshText(accounts)}
+        refreshText={latestRefreshText(accounts)}
+        refreshLimit={dashboardRefreshLimit("small")}
+        demo={accounts.every((account) => isDemoAccountId(account.accountId))}
       />
     </VStack>
   );
@@ -336,7 +346,7 @@ function MediumDashboard(props: {
       ? props.plan.accounts.slice(props.plan.columns, 4)
       : [];
   const compact = props.plan.rows === 2;
-  const refreshText = latestCommonRefreshText(props.plan.accounts);
+  const refreshText = latestRefreshText(props.plan.accounts);
   const row = (accounts: DashboardAccount[], key: string) => (
     <HStack key={key} alignment="top" spacing={columnGap} frame={{ maxWidth: "infinity" }}>
       {accounts.map((account) => (
@@ -373,6 +383,8 @@ function MediumDashboard(props: {
         hiddenAccountCount={props.plan.hiddenAccountCount}
         hasErrors={props.hasErrors}
         refreshText={refreshText}
+        refreshLimit={dashboardRefreshLimit("medium")}
+        demo={props.plan.accounts.every((account) => isDemoAccountId(account.accountId))}
       />
     </VStack>
   );
@@ -384,6 +396,7 @@ function LargeDashboard(props: {
   hasErrors?: boolean;
   display: DashboardWidgetDisplayPreferences;
   chromeStyle?: WidgetChromeStyle;
+  refreshLimit: number;
 }) {
   const padding = 16;
   const columnGap = 20;
@@ -392,7 +405,7 @@ function LargeDashboard(props: {
   for (let i = 0; i < props.plan.accounts.length; i += 2) {
     rows.push(props.plan.accounts.slice(i, i + 2));
   }
-  const refreshText = latestCommonRefreshText(props.plan.accounts);
+  const refreshText = latestRefreshText(props.plan.accounts);
   const visibleAccountCount = props.plan.accounts.length;
   const totalAccountCount = visibleAccountCount + props.plan.hiddenAccountCount;
   const accountSummary =
@@ -472,7 +485,10 @@ function LargeDashboard(props: {
             {refreshText}
           </Text>
           <Button
-            intent={RefreshAIUsageAllIntent(undefined)}
+            intent={RefreshAIUsageAllIntent({
+              limit: props.refreshLimit,
+              demo: props.plan.accounts.every((account) => isDemoAccountId(account.accountId)),
+            })}
             buttonStyle="plain"
           >
             <Image
@@ -527,6 +543,7 @@ function SparseLargeDashboard(props: {
   display: DashboardWidgetDisplayPreferences;
   chromeStyle?: WidgetChromeStyle;
   slotCount?: 8 | 12;
+  refreshLimit: number;
 }) {
   const padding = 16;
   const columnGap = 20;
@@ -539,7 +556,7 @@ function SparseLargeDashboard(props: {
   });
   const rows: SparseLargeSlot[][] = [];
   for (let i = 0; i < slots.length; i += 2) rows.push(slots.slice(i, i + 2));
-  const refreshText = latestCommonRefreshText(props.plan.accounts);
+  const refreshText = latestRefreshText(props.plan.accounts);
   const visibleAccountCount = props.plan.accounts.length;
   const totalAccountCount = visibleAccountCount + props.plan.hiddenAccountCount;
   const accountSummary =
@@ -630,7 +647,10 @@ function SparseLargeDashboard(props: {
             {refreshText}
           </Text>
           <Button
-            intent={RefreshAIUsageAllIntent(undefined)}
+            intent={RefreshAIUsageAllIntent({
+              limit: props.refreshLimit,
+              demo: props.plan.accounts.every((account) => isDemoAccountId(account.accountId)),
+            })}
             buttonStyle="plain"
           >
             <Image
@@ -696,7 +716,8 @@ export function DashboardWidgetView(props: {
   if (family === "extraLargePortrait") {
     return (
       <SparseLargeDashboard plan={plan} width={props.width} hasErrors={props.hasErrors}
-        display={display} chromeStyle={props.chromeStyle} slotCount={12} />
+        display={display} chromeStyle={props.chromeStyle} slotCount={12}
+        refreshLimit={dashboardRefreshLimit("extraLargePortrait")} />
     );
   }
   if (plan.accounts.length < 8) {
@@ -707,6 +728,7 @@ export function DashboardWidgetView(props: {
         hasErrors={props.hasErrors}
         display={display}
         chromeStyle={props.chromeStyle}
+        refreshLimit={dashboardRefreshLimit("large")}
       />
     );
   }
@@ -717,6 +739,7 @@ export function DashboardWidgetView(props: {
       hasErrors={props.hasErrors}
       display={display}
       chromeStyle={props.chromeStyle}
+      refreshLimit={dashboardRefreshLimit("large")}
     />
   );
 }

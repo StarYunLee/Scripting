@@ -22,13 +22,20 @@ export type DashboardPlan = {
   family: DashboardFamily;
 };
 
+/** 输入已应用看板隐藏、排序和窗口偏好；所有显示及刷新路径共用此选择规则。 */
+export function selectDashboardVisibleCards<T extends { windows: readonly unknown[] }>(
+  cards: readonly T[],
+  limit = cards.length,
+): T[] {
+  return cards.filter((card) => card.windows.length > 0).slice(0, Math.max(0, Math.floor(limit)));
+}
+
 export function buildDashboardAccounts(
   cards: UsageCard[],
   labelAccounts: UsageCard[] = cards,
 ): DashboardAccount[] {
   const labels = dashboardAccountLabels(labelAccounts);
-  return cards
-    .filter((card) => card.windows.length > 0)
+  return selectDashboardVisibleCards(cards)
     .map((card) => ({
       key: card.key,
       provider: card.provider,
