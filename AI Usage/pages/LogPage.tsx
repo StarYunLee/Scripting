@@ -7,8 +7,11 @@ import {
   Section,
   Text,
   VStack,
+  useEffect,
+  useRef,
   useState,
 } from "scripting";
+import { copyToClipboard } from "../services/permissions";
 import { PageBackground } from "../components/PageBackground";
 import {
   GlassDivider,
@@ -87,14 +90,14 @@ function recordText(item: RunRecord): string {
     .join("\n");
 }
 
-async function showRecordDetail(item: RunRecord): Promise<void> {
+async function showRecordDetail(item: RunRecord, current: () => boolean): Promise<void> {
   const index = await Dialog.actionSheet({
     title: item.status === "error" ? "错误详情" : "警告详情",
     message: recordText(item),
     cancelButton: false,
     actions: [{ label: "复制日志" }, { label: "关闭" }],
   });
-  if (index === 0) await Pasteboard.setString(recordText(item));
+  if (index === 0) await copyToClipboard(recordText(item), current, "无法复制日志");
 }
 
 function RecordContent({ item }: { item: RunRecord }) {
@@ -159,13 +162,18 @@ function RecordContent({ item }: { item: RunRecord }) {
 }
 
 function RecordRow({ item }: { item: RunRecord }) {
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const inspectable = item.status === "error" || item.status === "warning";
   return inspectable ? (
     <Button
       buttonStyle="plain"
       frame={{ maxWidth: "infinity" }}
       action={() => {
-        void showRecordDetail(item);
+        void showRecordDetail(item, () => active.current);
       }}
     >
       <RecordContent item={item} />

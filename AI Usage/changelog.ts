@@ -6,6 +6,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG = [
   {
+    version: "26.1226.1",
+    date: "2026-12-26",
+    changes: [
+      "点击粘贴授权信息、复制设备码、小组件参数或日志时再请求剪贴板权限。访问失败时会说明如何继续操作。",
+      "导入备份前检查文件权限，取消选择或拒绝访问不会替换当前账号。",
+    ],
+  },
+  {
     version: "1.9.0",
     date: "2026-10-30",
     changes: [

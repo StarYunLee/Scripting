@@ -49,6 +49,7 @@ import {
 import { AuthSheetView } from "../components/AuthSheetView";
 import { PageBackground } from "../components/PageBackground";
 import { buildPageToolbar } from "../components/PageToolbar";
+import { useCopyParameter } from "../services/permissions";
 import { CURRENT_VERSION } from "../changelog";
 import { ChangelogPage } from "./ChangelogPage";
 import { AccountDetailPage } from "./AccountDetailPage";
@@ -126,8 +127,8 @@ export function SettingsPage(props: {
     useState<SelectedDestination | null>(null);
   const [busy, setBusy] = useState(false);
   const [completing, setCompleting] = useState(false);
-  const [dashboardParameterCopied, setDashboardParameterCopied] =
-    useState(false);
+  const parameter = props.demoMode ? "dashboard:demo" : "dashboard";
+  const { copied: dashboardParameterCopied, copy } = useCopyParameter(parameter);
   const settings = getAppDisplaySettings();
   const dashboardPreferences = getDashboardWidgetPreferences(
     props.demoMode ? "demo" : "live",
@@ -513,12 +514,7 @@ export function SettingsPage(props: {
           <Button
             buttonStyle="plain"
             frame={{ maxWidth: "infinity" }}
-            action={async () => {
-              const parameter = props.demoMode ? "dashboard:demo" : "dashboard";
-              await Pasteboard.setString(parameter);
-              setDashboardParameterCopied(true);
-              setTimeout(() => setDashboardParameterCopied(false), 1800);
-            }}
+            action={copy}
           >
             <HStack
               padding={{ vertical: true }}
@@ -537,7 +533,7 @@ export function SettingsPage(props: {
                     : "小组件参数"}
                 </Text>
                 <Text font="subheadline" fontWeight="medium">
-                  {props.demoMode ? "dashboard:demo" : "dashboard"}
+                  {parameter}
                 </Text>
               </VStack>
               <Spacer />
@@ -666,7 +662,7 @@ export function SettingsPage(props: {
                 refresh();
                 props.onOverviewChange();
                 props.onBackupRestored?.();
-              });
+              }, () => authView.active);
             }}
           >
             <HStack
@@ -723,7 +719,7 @@ export function SettingsPage(props: {
             >
               <Text>版本信息</Text>
               <Spacer />
-              <Text foregroundStyle="secondaryLabel">{CURRENT_VERSION}</Text>
+              <Text foregroundStyle="secondaryLabel">v{CURRENT_VERSION}</Text>
               <Image
                 systemName="chevron.right"
                 foregroundStyle="tertiaryLabel"

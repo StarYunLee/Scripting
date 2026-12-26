@@ -6,6 +6,7 @@ import {
 import { buildBackupPayload, restoreBackupPayload } from "./backup-package";
 import { requestWidgetReloadAfterStorage } from "./widgets";
 import { authCoordinator } from "./hub";
+import { requestOperationAccess } from "./permissions";
 
 let backupBusy = false;
 
@@ -92,18 +93,21 @@ export async function runBackupExportFlow(): Promise<boolean> {
     let envelope: BackupCipherEnvelope;
     try {
       envelope = encryptBackupPayload(payload, password);
-    } catch (error) {
+    } catch {
       await Dialog.alert({
         title: "加密失败",
-        message:
-          error instanceof Error ? error.message : "加密数据时发生未知错误",
+        message: "无法加密备份数据，请稍后重试。",
         buttonLabel: "关闭",
       });
       return false;
     }
 
-    const envelopeJson = JSON.stringify(envelope, null, 2);
-    const fileData = Data.fromRawString(envelopeJson);
+    let fileData: Data | null;
+    try {
+      fileData = Data.fromRawString(JSON.stringify(envelope, null, 2));
+    } catch {
+      fileData = null;
+    }
     if (!fileData) {
       await Dialog.alert({
         title: "文件构建失败",
@@ -133,10 +137,10 @@ export async function runBackupExportFlow(): Promise<boolean> {
         });
         return true;
       }
-    } catch (error) {
+    } catch {
       await Dialog.alert({
         title: "导出中断",
-        message: error instanceof Error ? error.message : "未完成文件保存",
+        message: "无法保存备份文件，请检查保存位置后重试。",
         buttonLabel: "知道了",
       });
     }
@@ -147,11 +151,28 @@ export async function runBackupExportFlow(): Promise<boolean> {
   }
 }
 
+async function readBackupFile(current: () => boolean): Promise<string | null> {
+  try {
+    const picked = await DocumentPicker.pickFiles();
+    if (!picked?.length || !current()) return null;
+    const content = await FileManager.readAsString(picked[0]);
+    if (typeof content !== "string") throw new Error("文件读取失败");
+    return content;
+  } finally {
+    try {
+      DocumentPicker.stopAcessingSecurityScopedResources?.();
+    } catch {
+      // Cleanup should not replace the picker result or an earlier read error.
+    }
+  }
+}
+
 /**
  * 从加密备份文件导入还原流程
  */
 export async function runBackupImportFlow(
   onSuccess?: () => void,
+  current: () => boolean = () => true,
 ): Promise<boolean> {
   if (backupBusy) return false;
   if (authCoordinator.findPending()) {
@@ -164,29 +185,21 @@ export async function runBackupImportFlow(
   }
   backupBusy = true;
   try {
-    // 1. 选择文件
-    let picked: string[];
+    // 1–2. 先确认读取权限，选取和读取完成后立即结束临时访问。
+    if (!(await requestOperationAccess("fileSystem", current)) || !current()) return false;
+    let rawContent: string | null;
     try {
-      picked = await DocumentPicker.pickFiles();
+      rawContent = await readBackupFile(current);
     } catch {
-      return false;
-    }
-
-    if (!picked || picked.length === 0) return false;
-    const filePath = picked[0];
-
-    // 2. 读取文件内容
-    let rawContent: string;
-    try {
-      rawContent = await FileManager.readAsString(filePath);
-    } catch {
-      await Dialog.alert({
+      if (current()) await Dialog.alert({
         title: "文件读取失败",
-        message: "无法读取选中的备份文件，请确认权限或文件状态。",
+        message: "无法选择或读取备份文件，请检查文件权限和文件状态后重试。",
         buttonLabel: "关闭",
       });
       return false;
     }
+
+    if (rawContent === null || !current()) return false;
 
     // 3. 校验 Envelope Magic
     let envelope: BackupCipherEnvelope;
@@ -195,10 +208,10 @@ export async function runBackupImportFlow(
       if (envelope.magic !== "AI_USAGE_ENCRYPTED_BACKUP") {
         throw new Error("文件不是合法的 AI Usage 加密备份格式");
       }
-    } catch (error) {
+    } catch {
       await Dialog.alert({
         title: "无效的备份文件",
-        message: error instanceof Error ? error.message : "文件内容解析失败",
+        message: "请选择有效的 AI Usage 加密备份文件。",
         buttonLabel: "关闭",
       });
       return false;
@@ -214,15 +227,15 @@ export async function runBackupImportFlow(
       confirmLabel: "解密还原",
     });
 
-    if (password == null) return false;
+    if (password == null || !current()) return false;
 
     let payload: ReturnType<typeof decryptBackupPayload>;
     try {
       payload = decryptBackupPayload(envelope, password);
-    } catch (error) {
+    } catch {
       await Dialog.alert({
         title: "解密失败",
-        message: error instanceof Error ? error.message : "解密发生异常",
+        message: "无法解密备份文件，请检查文件和密码后重试。",
         buttonLabel: "关闭",
       });
       return false;
@@ -246,7 +259,7 @@ export async function runBackupImportFlow(
       confirmLabel: "确认合并导入",
     });
 
-    if (!confirmed) return false;
+    if (!confirmed || !current()) return false;
 
     // 6. 执行还原
     const summary = restoreBackupPayload(payload);

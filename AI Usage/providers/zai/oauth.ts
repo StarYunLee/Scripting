@@ -1,3 +1,4 @@
+import { CURRENT_VERSION } from "../../changelog";
 import {
   AuthorizationInputRejectedError,
   createAuthorizationGuard,
@@ -59,7 +60,7 @@ export function zaiRequestHeaders(
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
-    "User-Agent": "AI-Usage-Scripting/1.7.0",
+    "User-Agent": `AI-Usage-Scripting/${CURRENT_VERSION}`,
   };
   if (token) {
     const trimmed = token.trim();

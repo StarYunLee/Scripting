@@ -5,6 +5,7 @@ import {
 import { providerMeta, type AuthSheet } from "../models";
 import { clipboardPasteError } from "../services/auth-callback-input";
 import { isAuthorizationPasteCandidate } from "../services/auth-paste-edit";
+import { copyToClipboard, requestOperationAccess } from "../services/permissions";
 import { openAuthorizationPage } from "../services/browser";
 import { authGuideCopy, authGuideDetail, authGuideRegions, authGuideSelectedRegion, authGuideState, mayRetryAuthInput } from "../services/auth-guide";
 import { PageBackground } from "./PageBackground";
@@ -41,14 +42,15 @@ export function AuthSheetView(props: {
   const [pendingRegion, setPendingRegion] = useState<"intl" | "cn" | null>(null);
   const shownRegion = pendingRegion ?? selectedRegion;
   const sessionKey = `${sheet.provider}:${sheet.profileId}:${sheet.sessionId ?? "legacy"}`;
-  const lifecycle = useRef({ active: true, sessionKey, pending: false,
+  const lifecycle = useRef({ active: true, sessionKey,
+    pending: null as "restart" | "open" | "paste" | "copy" | null,
     completing: Boolean(props.completing), preparing: Boolean(props.preparing), terminal: false,
     checkAfterOpen: false, inputRevision: 0,
     input: sheet.authorizationInput, submitted: false });
   if (lifecycle.current.sessionKey !== sessionKey) {
     lifecycle.current.inputRevision++;
     lifecycle.current.submitted = false;
-    lifecycle.current.pending = false;
+    lifecycle.current.pending = null;
     lifecycle.current.checkAfterOpen = false;
     lifecycle.current.active = true;
   }
@@ -56,13 +58,17 @@ export function AuthSheetView(props: {
   lifecycle.current.completing = Boolean(props.completing);
   lifecycle.current.preparing = Boolean(props.preparing);
   lifecycle.current.terminal = state === "failed" || state === "cancelFailed";
-  lifecycle.current.input = sheet.authorizationInput;
+  if (lifecycle.current.input !== sheet.authorizationInput) {
+    lifecycle.current.inputRevision++;
+    lifecycle.current.input = sheet.authorizationInput;
+  }
   if (mayRetryAuthInput(state) && !props.completing) lifecycle.current.submitted = false;
   useEffect(() => {
     setOpened(false);
-    setExternal(false); setOpening(false); setRestarting(false); setOpenError(null); setCopied(false);
+    setExternal(false); setOpening(false); setRestarting(false); setOpenError(null);
     setPendingRegion(null);
   }, [sessionKey, sheet.authorizationRegion]);
+  useEffect(() => { setCopied(false); }, [sessionKey, sheet.deviceCode]);
   useEffect(() => {
     lifecycle.current.active = true;
     return () => { lifecycle.current.active = false; };
@@ -92,7 +98,7 @@ export function AuthSheetView(props: {
   }
   async function restart(region?: "intl" | "cn") {
     if (!canSubmit() || lifecycle.current.pending) return;
-    lifecycle.current.pending = true;
+    lifecycle.current.pending = "restart";
     setRestarting(true);
     try {
       await actions.current.onRestart(region);
@@ -100,7 +106,7 @@ export function AuthSheetView(props: {
       if (current()) await Dialog.alert({ title: "无法开始授权", message: error instanceof Error ? error.message : "请稍后重试。", buttonLabel: "关闭" });
     } finally {
       if (lifecycle.current.sessionKey === sessionKey) {
-        lifecycle.current.pending = false;
+        lifecycle.current.pending = null;
         if (lifecycle.current.active) {
           setRestarting(false);
           setPendingRegion(null);
@@ -119,17 +125,21 @@ export function AuthSheetView(props: {
     lifecycle.current.input = value;
     lifecycle.current.inputRevision++;
     actions.current.onChangeInput(value);
-    if (!canSubmit() || lifecycle.current.pending || terminal) return;
+    if (!canSubmit() || lifecycle.current.terminal) return;
+    if (lifecycle.current.pending && lifecycle.current.pending !== "paste") return;
     // The native paste action already supplied this text; do not require another clipboard read.
     if (isAuthorizationPasteCandidate(sheet.provider, previous, value)) submitInput(value.trim());
   }
   async function paste() {
-    if (!canSubmit() || lifecycle.current.pending || terminal) return;
-    lifecycle.current.pending = true;
+    if (!canSubmit() || lifecycle.current.pending || lifecycle.current.terminal || lifecycle.current.submitted) return;
+    lifecycle.current.pending = "paste";
     const revision = ++lifecycle.current.inputRevision;
+    const valid = () => canSubmit() && !lifecycle.current.terminal && !lifecycle.current.submitted
+      && revision === lifecycle.current.inputRevision;
     try {
+      if (!(await requestOperationAccess("clipboard", valid)) || !valid()) return;
       const raw = await Pasteboard.getString();
-      if (!canSubmit() || revision !== lifecycle.current.inputRevision) return;
+      if (!valid()) return;
       const error = clipboardPasteError(sheet.provider, raw);
       if (error) {
         if (raw?.trim()) actions.current.onChangeInput(raw.trim());
@@ -138,18 +148,26 @@ export function AuthSheetView(props: {
       actions.current.onChangeInput(raw!.trim());
       lifecycle.current.inputRevision++;
       submitInput(raw!.trim());
-    } catch (error) {
-      if (current()) await Dialog.alert({ title: "无法读取剪贴板", message: error instanceof Error ? error.message : "请稍后重试", buttonLabel: "关闭" });
-    } finally { if (lifecycle.current.sessionKey === sessionKey) lifecycle.current.pending = false; }
+    } catch {
+      if (valid()) await Dialog.alert({ title: "无法读取剪贴板", message: "请检查系统粘贴权限，或直接在输入框中粘贴。", buttonLabel: "关闭" });
+    } finally { if (lifecycle.current.sessionKey === sessionKey) lifecycle.current.pending = null; }
   }
   async function copyCode() {
-    if (!current() || lifecycle.current.preparing || !sheet.deviceCode) return;
-    try { await Pasteboard.setString(sheet.deviceCode); if (current()) setCopied(true); }
-    catch (error) { if (current()) await Dialog.alert({ title: "无法复制设备码", message: error instanceof Error ? error.message : "请稍后重试", buttonLabel: "关闭" }); }
+    const code = sheet.deviceCode;
+    const valid = () => current() && !lifecycle.current.preparing && !lifecycle.current.terminal
+      && actions.current.authSheet.deviceCode === code;
+    if (!code || !valid() || lifecycle.current.pending) return;
+    lifecycle.current.pending = "copy";
+    setCopied(false);
+    try {
+      if (await copyToClipboard(code, valid, "无法复制设备码") && valid()) setCopied(true);
+    } finally {
+      if (lifecycle.current.sessionKey === sessionKey) lifecycle.current.pending = null;
+    }
   }
   async function openPage() {
     if (!current() || lifecycle.current.preparing || lifecycle.current.pending || !sheet.authorizationUrl || terminal) return;
-    lifecycle.current.pending = true; setOpening(true); setOpenError(null);
+    lifecycle.current.pending = "open"; setOpening(true); setOpenError(null);
     try {
       const mode = await openAuthorizationPage(sheet.authorizationUrl);
       if (!current()) return;
@@ -163,7 +181,7 @@ export function AuthSheetView(props: {
       if (current()) setOpenError(error instanceof Error ? error.message : "请检查网络后重试。");
     } finally {
       if (lifecycle.current.sessionKey === sessionKey) {
-        lifecycle.current.pending = false;
+        lifecycle.current.pending = null;
         if (lifecycle.current.active) setOpening(false);
       }
     }

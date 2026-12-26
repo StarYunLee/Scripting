@@ -1,3 +1,4 @@
+import { CURRENT_VERSION } from "../../changelog";
 import {
   AuthorizationCheckDeferred,
   checkAuthorizationOnce,
@@ -120,7 +121,7 @@ export function kimiRequestHeaders(
 ): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/json",
-    "User-Agent": "AI-Usage-Scripting/1.3.0",
+    "User-Agent": `AI-Usage-Scripting/${CURRENT_VERSION}`,
     "X-Msh-Platform": "scripting",
     "X-Msh-Version": "1.3.0",
     "X-Msh-Device-Name": "AI Usage",

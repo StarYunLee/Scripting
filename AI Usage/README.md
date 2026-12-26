@@ -27,7 +27,7 @@
 
 面向 [Scripting App](https://scriptingapp.github.io/) 的非官方多平台 AI 用量应用。把 Codex、Grok、Claude、Antigravity、Cursor、Kimi Code、GitHub Copilot、Z.ai、MiniMax、WorkBuddy 与 DeepSeek 的多账号用量、主屏幕小组件和自动刷新集中在一个应用里。
 
-当前版本：`1.9.0`
+当前版本：`26.1226.1`
 
 > 本项目不是 OpenAI、xAI、Anthropic、Google 或 Scripting App 官方产品，与上述平台无隶属或合作关系。
 
@@ -74,6 +74,12 @@ https://raw.githubusercontent.com/StarYunLee/Scripting/main/AI-Usage.scripting
 ```
 
 现有远程更新地址保持不变，已安装的用户可以直接在 Scripting 中更新。
+
+## 脚本权限
+
+日常查看用量和刷新小组件无需先开通剪贴板或备份文件访问。点击粘贴授权信息或复制设备码、组件参数、日志时才会请求剪贴板权限。无法读取时，仍可在输入框中手动填写或使用系统粘贴。
+
+导入备份时请求文件权限。导出时由系统保存面板选择位置。若曾拒绝，可在「Scripting → 设置 → 脚本权限 → AI Usage」中调整，再重新操作。
 
 ## 快速开始
 

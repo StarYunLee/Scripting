@@ -14,6 +14,7 @@ import {
   useState,
 } from "scripting";
 import { providerMeta, type ProviderId } from "../models";
+import { useCopyParameter } from "../services/permissions";
 import { widgetParameter } from "../widget/parameter";
 import { PageBackground } from "../components/PageBackground";
 import { PlanBadge } from "../components/PlanBadge";
@@ -88,7 +89,8 @@ export function AccountDetailPage(props: {
   >("choose");
   const [overviewTick, setOverviewTick] = useState(0);
   const [widgetTick, setWidgetTick] = useState(0);
-  const [parameterCopied, setParameterCopied] = useState(false);
+  const parameter = widgetParameter(props.provider, props.account.id);
+  const { copied: parameterCopied, copy } = useCopyParameter(parameter);
   const [accountName, setAccountName] = useState(props.account.name);
   const meta = providerMeta(props.provider);
   const fixedLayout = Boolean(meta.capabilities.fixedWidgetLayout);
@@ -121,7 +123,6 @@ export function AccountDetailPage(props: {
   async function previewWidget(
     family: "systemSmall" | "systemMedium",
   ): Promise<void> {
-    const parameter = widgetParameter(props.provider, props.account.id);
     try {
       await Widget.preview({
         family,
@@ -374,12 +375,7 @@ export function AccountDetailPage(props: {
             <Button
               buttonStyle="plain"
               frame={{ maxWidth: "infinity" }}
-              action={async () => {
-                const param = widgetParameter(props.provider, props.account.id);
-                await Pasteboard.setString(param);
-                setParameterCopied(true);
-                setTimeout(() => setParameterCopied(false), 1800);
-              }}
+              action={copy}
             >
               <HStack
                 padding={{ vertical: true }}
@@ -403,7 +399,7 @@ export function AccountDetailPage(props: {
                     lineLimit={1}
                     truncationMode="middle"
                   >
-                    {widgetParameter(props.provider, props.account.id)}
+                    {parameter}
                   </Text>
                 </VStack>
                 <Spacer />

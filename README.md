@@ -10,7 +10,7 @@
 
 | 项目 | 简介 | 源码版本 | 安装 |
 |---|---|---|---|
-| [AI Usage](./AI%20Usage/) | 多平台 AI 用量聚合与桌面看板 | `1.9.0` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FAI-Usage.scripting%22%5D) |
+| [AI Usage](./AI%20Usage/) | 多平台 AI 用量聚合与桌面看板 | `26.1226.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FAI-Usage.scripting%22%5D) |
 | [GitHub Stars](./GitHub%20Stars/) | GitHub Stars 与仓库管理 | `1.1.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FGitHub-Stars.scripting%22%5D) |
 | [Icon Library](./Icon%20Library/) | GitHub 公开图标库管理 | `1.1.2` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FIcon-Library.scripting%22%5D) |
 | [Itemory](./Itemory/) | 个人物品档案、持有成本与订单识图录入 | `26.1226.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FItemory.scripting%22%5D) |
@@ -20,7 +20,7 @@
 
 面向 Scripting App 的非官方多平台 AI 用量聚合与桌面看板工具。在一个应用中集中管理 Codex、Grok、Claude、Antigravity、Cursor、Kimi Code、GitHub Copilot、Z.ai、MiniMax、WorkBuddy 与 DeepSeek 的多账号用量、主屏幕小组件与本地数据安全。
 
-当前版本：`1.9.0`
+当前版本：`26.1226.1`
 
 - **多平台与多账号聚合**：统一连接 11 个平台，支持同平台多账号及多额度窗口独立跟踪。
 - **全尺寸桌面看板**：单账号提供 Small / Medium；多账号看板提供 Small / Medium / Large，以及 iOS 竖向整屏 Extra Large（两列六行，最多 12 个账号）。
