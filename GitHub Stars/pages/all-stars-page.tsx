@@ -23,6 +23,8 @@ import {
 import { glassListPageProps } from "../ui/glass-list-page";
 import { RepositoryCard } from "../ui/repository-row";
 import { RepositoryListsSheet } from "./repository-lists-sheet";
+import { matchesRepository, resultCount } from "../services/batch-memberships";
+import { useBatchSelection } from "./batch-memberships-page";
 import { TokenRequiredPage } from "./token-required-page";
 import { useRootToolbar } from "./root-toolbar";
 
@@ -43,7 +45,6 @@ function formatLastSyncedAt(value: string | null): string | undefined {
 }
 
 const timestampCache = new Map<string, number>();
-const searchTextCache = new WeakMap<GitHubRepository, string>();
 
 function timestamp(value: string | null): number {
   if (!value) return 0;
@@ -53,15 +54,6 @@ function timestamp(value: string | null): number {
   const parsed = Number.isFinite(time) ? time : 0;
   timestampCache.set(value, parsed);
   return parsed;
-}
-
-function repositorySearchText(item: GitHubRepository): string {
-  const cached = searchTextCache.get(item);
-  if (cached !== undefined) return cached;
-  const text =
-    `${item.fullName} ${item.description ?? ""} ${item.language ?? ""}`.toLowerCase();
-  searchTextCache.set(item, text);
-  return text;
 }
 
 function collectLanguages(stars: readonly GitHubRepository[]): string[] {
@@ -107,8 +99,7 @@ function filterAndSortStars(
         return false;
       }
     }
-    if (!keyword) return true;
-    return repositorySearchText(item).includes(keyword);
+    return matchesRepository(item, keyword);
   });
   const sorted = filtered.slice();
   sorted.sort((a, b) => {
@@ -158,8 +149,9 @@ export function AllStarsPage(props: {
   );
   const filterActive = language !== null || listId !== null;
   const sortActive = sortKey !== "starred";
-  const visibleLanguages = languages.slice(0, 20);
-  const visibleLists = state.lists.slice(0, 20);
+  const filtered = filterActive || !!query.trim();
+  const countLabel = resultCount(state.stars.length, stars.length, filtered);
+  const batch = useBatchSelection(store, stars, "stars", countLabel);
   const rootToolbar = useRootToolbar(
     state.tokenConfigured
       ? [
@@ -193,7 +185,7 @@ export function AllStarsPage(props: {
                     setLanguage(null);
                   }}
                 />
-                {visibleLanguages.map((name) => (
+                {languages.map((name) => (
                   <Button
                     key={name}
                     title={name}
@@ -224,7 +216,7 @@ export function AllStarsPage(props: {
                     void selectUngrouped();
                   }}
                 />
-                {visibleLists.map((list) => (
+                {state.lists.map((list) => (
                   <Button
                     key={list.id}
                     title={list.name}
@@ -253,6 +245,12 @@ export function AllStarsPage(props: {
                 />
               ))}
             </Menu>
+            <Button
+              title="批量管理归属"
+              disabled={!stars.length}
+              systemImage="checklist"
+              action={batch.begin}
+            />
           </Menu>,
           <Button
             title="添加"
@@ -401,7 +399,13 @@ export function AllStarsPage(props: {
   }
 
   async function refresh() {
-    await store.refreshStarsAndMemberships();
+    try {
+      await store.refreshStarsAndMemberships();
+    } catch {
+      if (!store.getState().starsError) {
+        await Dialog.alert({ title: "归属未更新", message: "暂时无法刷新列表，请稍后重试。" });
+      }
+    }
   }
   if (!state.tokenConfigured) {
     return (
@@ -412,14 +416,13 @@ export function AllStarsPage(props: {
     );
   }
   const error = displayError(state.starsError);
-  const emptyBecauseFilter =
-    state.starsState !== "loading" &&
-    stars.length === 0 &&
-    state.stars.length > 0;
+  const waiting = !state.stars.length && (state.starsState === "idle" || state.starsState === "loading");
+  const countKnown = state.stars.length > 0 || state.starsState === "loaded";
+  const empty = !error && !waiting && !stars.length;
   return (
     <NavigationStack>
       <List
-        navigationTitle="Stars"
+        navigationTitle={batch.active ? `已选 ${batch.count} 个` : "Stars"}
         {...glassListPageProps()}
         listRowSpacing={0}
         searchable={{
@@ -428,8 +431,8 @@ export function AllStarsPage(props: {
           placement: "navigationBarDrawerAlwaysDisplay",
           prompt: "搜索仓库",
         }}
-        refreshable={refresh}
-        toolbar={rootToolbar}
+        refreshable={batch.active ? undefined : refresh}
+        toolbar={batch.toolbar ?? rootToolbar}
         sheet={
           managedRepository
             ? {
@@ -455,21 +458,15 @@ export function AllStarsPage(props: {
         }
       >
         <Section
-          header={
+          header={batch.header ?? (
             <GlassSectionHeader
-              title="收藏的仓库"
-              detail={
-                filterActive || query
-                  ? `${stars.length}/${state.stars.length}`
-                  : formatLastSyncedAt(state.lastSyncedAt)
-              }
+              title={countKnown ? countLabel : "收藏的仓库"}
+              detail={!filtered && countKnown ? formatLastSyncedAt(state.resourceSyncedAt?.stars ?? null) : undefined}
             />
-          }
+          )}
           listRowBackground={glassRowBackground}
         >
-          {error ||
-          (state.starsState === "loading" && state.stars.length === 0) ||
-          (state.starsState !== "loading" && stars.length === 0) ? (
+          {error || waiting || empty ? (
             <GlassGroup>
               {error ? (
                 <VStack
@@ -486,23 +483,11 @@ export function AllStarsPage(props: {
                   />
                 </VStack>
               ) : null}
-              {state.starsState === "loading" && state.stars.length === 0 ? (
-                <EmptyState title="正在加载 Stars" />
-              ) : null}
-              {state.starsState !== "loading" && stars.length === 0 ? (
+              {!error && waiting ? <EmptyState title="正在加载 Stars" /> : null}
+              {empty ? (
                 <EmptyState
-                  title={
-                    emptyBecauseFilter || query
-                      ? "没有匹配的仓库"
-                      : "暂无 Stars"
-                  }
-                  detail={
-                    emptyBecauseFilter
-                      ? "尝试更换语言或列表筛选"
-                      : query
-                        ? "尝试更换搜索关键词"
-                        : "配置 Token 后刷新 GitHub 数据"
-                  }
+                  title={filtered ? "没有匹配的仓库" : "暂无 Stars"}
+                  detail={filtered ? "尝试清除筛选或更换关键词" : "点右上角的加号添加收藏"}
                 />
               ) : null}
             </GlassGroup>
@@ -511,6 +496,7 @@ export function AllStarsPage(props: {
             <RepositoryCard
               key={repo.nodeId}
               repository={repo}
+              selection={batch.selection(repo)}
               showStarredDate
               memberships={state.memberships?.repositories[repo.nodeId]}
               onManageLists={() => {

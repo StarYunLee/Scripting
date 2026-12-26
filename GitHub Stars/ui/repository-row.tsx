@@ -134,19 +134,23 @@ export function RepositoryCard(props: {
   repository: GitHubRepository;
   showStarredDate?: boolean;
   memberships?: readonly RepositoryMembership[];
+  selection?: { checked: boolean; toggle: () => void };
   onManageLists?: () => void;
   onUnstar?: () => void;
 }) {
+  const { selection } = props;
+  const open = () => {
+    if (selection) selection.toggle();
+    else void Safari.present(props.repository.htmlUrl, false);
+  };
   return (
-    <RepositoryCardChrome onUnstar={props.onUnstar}>
+    <RepositoryCardChrome onUnstar={selection ? undefined : props.onUnstar}>
       <VStack spacing={8} frame={{ maxWidth: "infinity" }}>
         <HStack spacing={8} frame={{ maxWidth: "infinity" }}>
           <Button
             buttonStyle="plain"
             frame={{ maxWidth: "infinity" }}
-            action={() => {
-              void Safari.present(props.repository.htmlUrl, false);
-            }}
+            action={open}
           >
             <HStack
               spacing={8}
@@ -172,7 +176,18 @@ export function RepositoryCard(props: {
               </Text>
             </HStack>
           </Button>
-          {props.onManageLists ? (
+          {selection ? (
+            <Button
+              title={selection.checked ? "取消选择" : "选择"}
+              systemImage={selection.checked ? "checkmark.circle.fill" : "circle"}
+              labelStyle="iconOnly"
+              buttonStyle="plain"
+              foregroundStyle={selection.checked ? "accentColor" : "secondaryLabel"}
+              frame={{ width: 44, height: 44 }}
+              contentShape="rect"
+              action={selection.toggle}
+            />
+          ) : props.onManageLists ? (
             <Button
               title=""
               systemImage="ellipsis"
@@ -187,9 +202,7 @@ export function RepositoryCard(props: {
         <Button
           buttonStyle="plain"
           frame={{ maxWidth: "infinity" }}
-          action={() => {
-            void Safari.present(props.repository.htmlUrl, false);
-          }}
+          action={open}
         >
           <VStack frame={{ maxWidth: "infinity" }} contentShape="rect">
             <RepositoryCardContent

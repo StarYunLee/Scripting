@@ -168,7 +168,7 @@ function authHeaders(token = resolveToken()): Record<string, string> {
   };
 }
 
-async function executeGraphQL<T>(
+export async function executeGraphQL<T>(
   query: string,
   variables: Record<string, unknown> = {},
   retryRead = false,
@@ -392,6 +392,7 @@ export async function fetchListSummaries(): Promise<
   const all: NonNullable<ListsResponse["viewer"]["lists"]["nodes"][number]>[] =
     [];
   let cursor: string | null = null;
+  const seen = new Set<string>();
   do {
     const result: ListsResponse = await sessionAwait(
       () =>
@@ -418,9 +419,13 @@ export async function fetchListSummaries(): Promise<
         (item): item is NonNullable<typeof item> => item !== null,
       ),
     );
-    cursor = result.viewer.lists.pageInfo.hasNextPage
-      ? result.viewer.lists.pageInfo.endCursor
-      : null;
+    const { pageInfo, totalCount } = result.viewer.lists;
+    cursor = pageInfo.hasNextPage ? pageInfo.endCursor : null;
+    if ((pageInfo.hasNextPage && !cursor) || (cursor && seen.has(cursor)) ||
+        (!cursor && (all.length !== totalCount || new Set(all.map(l => l.id)).size !== totalCount))) {
+      throw new Error("列表读取不完整，请刷新后重试。");
+    }
+    if (cursor) seen.add(cursor);
   } while (cursor);
   return all;
 }

@@ -699,15 +699,75 @@ export class GitHubDataStore {
     return this.enqueueMutation(this.listMutations, listId, operation);
   }
 
-  private enqueueMembershipMutation<T>(
-    repositoryId: string,
-    operation: () => Promise<T>,
-  ): Promise<T> {
-    return this.enqueueMutation(
-      this.membershipMutations,
-      repositoryId,
-      operation,
-    );
+  // A batch can overlap any single-item edit. Serialize membership writes only.
+  withMembershipQueue<T>(operation: () => Promise<T>): Promise<T> {
+    return this.enqueueMutation(this.membershipMutations, "memberships", operation);
+  }
+
+  publishMemberships(login: string, groups: ReadonlyMap<string, ReadonlySet<string>>): void {
+    if (login !== this.state.accountLogin || groups.size !== this.state.lists.length ||
+        this.state.lists.some(list => !groups.has(list.id))) {
+      throw new Error("账户或列表已变化，请刷新后核对。");
+    }
+    const previous = this.state.memberships?.repositories ?? {};
+    const repositories: Record<string, RepositoryMembership[]> = {};
+    const affected = new Set<string>();
+    const lists = this.state.lists.map(list => {
+      const members = groups.get(list.id)!;
+      for (const id of members) {
+        if (!previous[id]?.some(ref => ref.listId === list.id)) affected.add(list.id);
+        (repositories[id] ??= []).push({ listId: list.id, listName: list.name });
+      }
+      if (list.itemCount === members.size) return list;
+      affected.add(list.id);
+      return { ...list, itemCount: members.size };
+    });
+    for (const [id, memberships] of Object.entries(previous)) {
+      for (const ref of memberships) {
+        if (!groups.get(ref.listId)?.has(id)) affected.add(ref.listId);
+      }
+    }
+    this.bumpRevision("lists");
+    const listDetails = { ...this.state.listDetails };
+    const detailStates = { ...this.state.detailStates };
+    const detailErrors = { ...this.state.detailErrors };
+    const stars = new Map(this.state.stars.map(repo => [repo.nodeId, repo]));
+    for (const id of affected) {
+      this.nextListDetailGeneration(id);
+      delete detailErrors[id];
+      const detail = listDetails[id];
+      const members = groups.get(id);
+      // Keep the detail order when possible, including any non-Star rows
+      // already present. Never leave a stale whole-list cache on disk.
+      if (detail && members) {
+        const items = detail.items.filter(r => members.has(r.nodeId));
+        const known = new Set(items.map(r => r.nodeId));
+        for (const repoId of members) {
+          const repo = stars.get(repoId);
+          if (repo && !known.has(repoId)) items.push(repo);
+        }
+        if (items.length === members.size) {
+          listDetails[id] = { ...detail, items, itemCount: members.size, hasNextPage: false, endCursor: null };
+          detailStates[id] = "loaded";
+          saveDetailCache(id, listDetails[id]);
+          continue;
+        }
+      }
+      delete listDetails[id];
+      delete detailStates[id];
+      removeDetailCache(id);
+    }
+    const syncedAt = new Date().toISOString();
+    const memberships: MembershipSnapshot = {
+      version: 1, savedAt: syncedAt, repositories,
+      sourceFingerprint: membershipSourceFingerprint(lists),
+    };
+    saveMembershipCache(memberships);
+    this.update({
+      lists, memberships, listDetails, detailStates, detailErrors,
+      resourceSyncedAt: { ...this.state.resourceSyncedAt, memberships: syncedAt },
+    }, ["stars", "lists", "settings", ...Array.from(affected, id => `detail:${id}` as const)]);
+    this.saveNonSensitiveCache();
   }
 
   refreshTokenState(invalidateInFlight = false): void {
@@ -1061,7 +1121,7 @@ export class GitHubDataStore {
     repositoryId: string,
     listIds: readonly string[],
   ): Promise<void> {
-    return this.enqueueMembershipMutation(repositoryId, async () => {
+    return this.withMembershipQueue(async () => {
       if (
         this.state.starsState === "loaded" &&
         !this.state.stars.some((item) => item.nodeId === repositoryId)
@@ -2067,6 +2127,9 @@ export class GitHubDataStore {
         ? raw.items.pageInfo.endCursor
         : null;
     } while (cursor);
+    if (repositoryIds.length !== list.itemCount) {
+      throw new Error(`列表“${list.name}”成员数量不一致，请刷新后重试。`);
+    }
     return { listId: list.id, listName: list.name, repositoryIds };
   }
 

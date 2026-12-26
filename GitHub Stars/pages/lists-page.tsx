@@ -20,6 +20,7 @@ import {
 } from "../ui/glass";
 import { glassListPageProps } from "../ui/glass-list-page";
 import { useRootToolbar } from "./root-toolbar";
+import { ungrouped } from "../services/batch-memberships";
 import { ListDetailPage } from "./list-detail-page";
 import { TokenRequiredPage } from "./token-required-page";
 
@@ -29,7 +30,7 @@ export function ListsPage(props: {
 }) {
   const { store } = props;
   const [state, setState] = useState<AppState>(() => store.getState());
-  const [openedList, setOpenedList] = useState<GitHubListSummary | null>(null);
+  const [openedList, setOpenedList] = useState<GitHubListSummary | "ungrouped" | null>(null);
   const [busyListId, setBusyListId] = useState<string | null>(null);
   const rootToolbar = useRootToolbar(
     state.tokenConfigured ? (
@@ -44,7 +45,15 @@ export function ListsPage(props: {
       />
     ) : undefined,
   );
-  useEffect(() => store.subscribe("lists", setState), []);
+  useEffect(() => {
+    const lists = store.subscribe("lists", setState);
+    const stars = store.subscribe("stars", setState);
+    return () => {
+      lists();
+      stars();
+    };
+  }, []);
+  const missing = ungrouped(state);
   async function createList() {
     const name = await Dialog.prompt({
       title: "新建列表",
@@ -98,7 +107,7 @@ export function ListsPage(props: {
       if (!confirmed) return;
       setBusyListId(list.id);
       try {
-        if (openedList?.id === list.id) setOpenedList(null);
+        if (openedList !== "ungrouped" && openedList?.id === list.id) setOpenedList(null);
         await store.deleteList(list.id);
       } catch (error) {
         await showListError("删除失败", error);
@@ -119,7 +128,7 @@ export function ListsPage(props: {
   }
 
   async function refresh() {
-    await store.refreshListsAndMemberships();
+    await store.refreshStarsAndMemberships();
   }
   if (!state.tokenConfigured) {
     return (
@@ -143,12 +152,22 @@ export function ListsPage(props: {
             if (!value) setOpenedList(null);
           },
           content: openedList ? (
-            <ListDetailPage store={store} list={openedList} />
+            <ListDetailPage store={store} list={openedList === "ungrouped" ? null : openedList} />
           ) : (
             <Text>选择分组</Text>
           ),
         }}
       >
+        <Section listRowBackground={glassRowBackground}>
+          <GlassGroup>
+            <GlassNavRow
+              title="未分组"
+              systemImage="tray"
+              detail={missing ? `${missing.length} 个仓库` : undefined}
+              action={() => setOpenedList("ungrouped")}
+            />
+          </GlassGroup>
+        </Section>
         <Section
           header={
             <GlassSectionHeader
