@@ -6,6 +6,13 @@ export type ChangelogEntry = {
 
 export const CHANGELOG = [
   {
+    version: "26.1226.1",
+    date: "2026-12-26",
+    changes: [
+      "配置或更换访问令牌时，仅在点击“粘贴”后申请剪贴板权限。拒绝后仍可手动输入，也能查看如何恢复粘贴。",
+    ],
+  },
+  {
     version: "1.1.1",
     date: "2026-09-08",
     changes: [

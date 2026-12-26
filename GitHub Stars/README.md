@@ -11,7 +11,7 @@
 
 面向 [Scripting App](https://scriptingapp.github.io/) 的非官方 GitHub Stars 与仓库管理应用。在 iPhone 上浏览 Stars、维护自定义列表与本人仓库，并查看个人资料、贡献热力图与常用语言。
 
-当前版本：`1.1.1`
+当前版本：`26.1226.1`
 
 > 本项目不是 GitHub 或 Scripting App 官方产品，与上述平台无隶属或合作关系。
 
@@ -51,6 +51,10 @@
 ```text
 https://raw.githubusercontent.com/StarYunLee/Scripting/main/GitHub-Stars.scripting
 ```
+
+## 脚本权限
+
+只有在配置或更换 Token 时点击「粘贴」，脚本才会请求读取剪贴板。你也可以在安全输入框中手动输入。若曾拒绝，可在「Scripting → 设置 → 脚本权限 → GitHub Stars」中允许剪贴板访问。iOS 还可能单独询问是否允许从其他 App 粘贴。此设置不影响 GitHub 令牌的授权范围。
 
 ## Token 配置
 

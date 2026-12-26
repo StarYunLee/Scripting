@@ -2,9 +2,12 @@ import {
   Button,
   HStack,
   Image,
+  Script,
   SecureField,
   Text,
   VStack,
+  useEffect,
+  useRef,
   useState,
 } from "scripting";
 import type { GitHubError } from "../types";
@@ -70,32 +73,83 @@ export function TokenEditor(props: {
 }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"paste" | "verify" | null>(null);
+  const editor = useRef({ mounted: true, revision: 0, locked: false }).current;
+  const busy = pending === "verify";
   const actionTitle = props.mode === "connect" ? "验证并保存" : "验证并替换";
 
+  useEffect(() => {
+    editor.mounted = true;
+    return () => {
+      editor.mounted = false;
+      editor.revision++;
+    };
+  }, [props.mode]);
+
+  function setOperation(operation: typeof pending) {
+    if (!editor.mounted) return;
+    // 按钮状态刷新前也要拦住重复点击和交叉提交。
+    editor.locked = operation !== null;
+    setPending(operation);
+  }
+
   async function pasteToken() {
-    if (busy) return;
+    if (!editor.mounted || editor.locked) return;
+    const revision = editor.revision;
+    const isCurrent = () => editor.mounted && editor.revision === revision;
+    setOperation("paste");
     setError(null);
+    let failure = "无法请求剪贴板权限，请重试或手动输入 Token。";
     try {
+      if (typeof Script?.requestAccess !== "function") {
+        setError("当前版本不支持脚本授权，请更新 Scripting 或手动输入 Token。");
+        return;
+      }
+      const granted = await Script.requestAccess(["clipboard"]);
+      if (!isCurrent()) return;
+      if (!Array.isArray(granted)) {
+        setError(failure);
+        return;
+      }
+      if (!granted.includes("clipboard")) {
+        setError(
+          `未获剪贴板权限。请在「Scripting → 设置 → 脚本权限 → ${Script.name || "GitHub Stars"}」允许访问剪贴板后重试，或手动输入 Token。`,
+        );
+        return;
+      }
+
+      failure =
+        "无法读取剪贴板，请检查系统是否允许 Scripting 从其他 App 粘贴，或手动输入 Token。";
+      if (
+        typeof Pasteboard === "undefined" ||
+        typeof Pasteboard.getString !== "function"
+      ) {
+        setError("当前版本不支持读取剪贴板，请更新 Scripting 或手动输入 Token。");
+        return;
+      }
       const value = await Pasteboard.getString();
-      if (!value?.trim()) {
+      if (!isCurrent()) return;
+      const token = value?.trim();
+      if (!token) {
         setError("剪贴板中没有可用的文本 Token。");
         return;
       }
-      setDraft(value.trim());
+      setDraft(token);
     } catch {
-      setError("无法读取剪贴板，请检查 Scripting 的粘贴权限。");
+      if (isCurrent()) setError(failure);
+    } finally {
+      setOperation(null);
     }
   }
 
   async function submit() {
     const token = draft.trim();
-    if (!token || busy) return;
+    if (!token || !editor.mounted || editor.locked) return;
     if (token.length < 20 || /\s/.test(token)) {
       setError("Token 格式不正确，请检查后重试。");
       return;
     }
-    setBusy(true);
+    setOperation("verify");
     props.onBusyChanged?.(true);
     setError(null);
     try {
@@ -103,11 +157,11 @@ export function TokenEditor(props: {
         token,
         props.includePrivateRepositories,
       );
-      await props.onVerified(token, result);
+      if (editor.mounted) await props.onVerified(token, result);
     } catch (value) {
-      setError(tokenErrorMessage(value));
+      if (editor.mounted) setError(tokenErrorMessage(value));
     } finally {
-      setBusy(false);
+      setOperation(null);
       props.onBusyChanged?.(false);
     }
   }
@@ -125,6 +179,8 @@ export function TokenEditor(props: {
           prompt="ghp_…"
           value={draft}
           onChanged={(value: string) => {
+            if (!editor.mounted) return;
+            editor.revision++;
             setDraft(value);
             if (error) setError(null);
           }}
@@ -134,11 +190,9 @@ export function TokenEditor(props: {
         <Button
           title="粘贴"
           buttonStyle="plain"
-          foregroundStyle={busy ? "secondaryLabel" : "accentColor"}
-          disabled={busy}
-          action={() => {
-            void pasteToken();
-          }}
+          foregroundStyle={pending ? "secondaryLabel" : "accentColor"}
+          disabled={pending !== null}
+          action={pasteToken}
         />
       </HStack>
       {error ? (
@@ -165,7 +219,7 @@ export function TokenEditor(props: {
         title={busy ? "正在验证…" : actionTitle}
         centered
         natural
-        disabled={!draft.trim() || busy}
+        disabled={!draft.trim() || pending !== null}
         action={() => {
           void submit();
         }}

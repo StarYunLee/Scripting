@@ -11,7 +11,7 @@
 | 项目 | 简介 | 源码版本 | 安装 |
 |---|---|---|---|
 | [AI Usage](./AI%20Usage/) | 多平台 AI 用量聚合与桌面看板 | `26.1226.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FAI-Usage.scripting%22%5D) |
-| [GitHub Stars](./GitHub%20Stars/) | GitHub Stars 与仓库管理 | `1.1.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FGitHub-Stars.scripting%22%5D) |
+| [GitHub Stars](./GitHub%20Stars/) | GitHub Stars 与仓库管理 | `26.1226.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FGitHub-Stars.scripting%22%5D) |
 | [Icon Library](./Icon%20Library/) | GitHub 公开图标库管理 | `26.1226.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FIcon-Library.scripting%22%5D) |
 | [Itemory](./Itemory/) | 个人物品档案、持有成本与订单识图录入 | `26.1226.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FItemory.scripting%22%5D) |
 | [Surge Metrics](./Surge%20Metrics/) | Surge iOS 运行指标小组件 | `1.1.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FSurge-Metrics.scripting%22%5D) |
@@ -65,7 +65,7 @@ https://raw.githubusercontent.com/StarYunLee/Scripting/main/AI-Usage.scripting
 
 面向 Scripting App 的非官方 GitHub Stars 与仓库管理工具。在一个应用中浏览和维护 Stars、自定义列表、本人仓库与 GitHub 个人资料。
 
-当前版本：`1.1.1`
+当前版本：`26.1226.1`
 
 - **Stars 与自定义列表**：按 Star 时间浏览和搜索仓库，支持按语言、自定义列表、Star 时间、最近推送、星标数或名称筛选排序；可创建、重命名、删除列表并批量维护仓库归属。
 - **仓库资料管理**：浏览本人公开或私有仓库，支持描述、Homepage、Topics 与 Issues 状态维护；GitHub Pinned 仓库优先展示。
