@@ -11,7 +11,7 @@
 
 面向 [Scripting App](https://scriptingapp.github.io/) 的非官方图标库管理应用。用 GitHub 公开仓库托管自建图标，并自动生成可供订阅的索引；也可只读浏览别人的公开图标索引。
 
-当前版本：`1.1.2`
+当前版本：`26.1226.1`
 
 > 本项目不是 GitHub、Apple、LobeHub 或 Scripting App 官方产品，与上述平台无隶属或合作关系。
 
@@ -48,6 +48,12 @@
 ```text
 https://raw.githubusercontent.com/StarYunLee/Scripting/main/Icon-Library.scripting
 ```
+
+## 脚本权限
+
+浏览图库无需预先授权。复制名称、地址或订阅链接时请求剪贴板权限。从文件导入、加载 Lobe Icons 本地目录或导出 PNG 时请求文件权限。选取照片时只处理你在系统选择器中选中的图片。
+
+若曾拒绝，可在「Scripting → 设置 → 脚本权限 → Icon Library」中调整，再重新操作。本地文件、照片或剪贴板访问失败时，无需扩大 GitHub Token 的权限。
 
 ## 授权与配置
 

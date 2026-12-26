@@ -12,7 +12,7 @@
 |---|---|---|---|
 | [AI Usage](./AI%20Usage/) | 多平台 AI 用量聚合与桌面看板 | `26.1226.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FAI-Usage.scripting%22%5D) |
 | [GitHub Stars](./GitHub%20Stars/) | GitHub Stars 与仓库管理 | `1.1.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FGitHub-Stars.scripting%22%5D) |
-| [Icon Library](./Icon%20Library/) | GitHub 公开图标库管理 | `1.1.2` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FIcon-Library.scripting%22%5D) |
+| [Icon Library](./Icon%20Library/) | GitHub 公开图标库管理 | `26.1226.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FIcon-Library.scripting%22%5D) |
 | [Itemory](./Itemory/) | 个人物品档案、持有成本与订单识图录入 | `26.1226.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FItemory.scripting%22%5D) |
 | [Surge Metrics](./Surge%20Metrics/) | Surge iOS 运行指标小组件 | `1.1.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FSurge-Metrics.scripting%22%5D) |
 
@@ -92,7 +92,7 @@ https://raw.githubusercontent.com/StarYunLee/Scripting/main/GitHub-Stars.scripti
 
 面向 Scripting App 的非官方 GitHub 公开图标库管理工具。集中管理自有图标库、订阅公开索引，并将图标导入、提交与导出整合在一个应用中。
 
-当前版本：`1.1.2`
+当前版本：`26.1226.1`
 
 - **多图标库管理**：连接或创建多个 GitHub 公开图标库，按仓库独立保存访问令牌与显示名称。
 - **图标导入与整理**：从相册、文件、Lobe Icons 与 App Store 导入图标，支持搜索、重命名和批量删除；App Store 图标支持多尺寸与官方圆角或原图样式。

@@ -6,6 +6,14 @@ type ChangelogEntry = {
 
 export const CHANGELOG = [
   {
+    version: "26.1226.1",
+    date: "2026-12-26",
+    changes: [
+      "复制名称或链接、从文件导入图标、打开 Lobe Icons 目录或导出 PNG 时才申请对应权限。",
+      "文件或照片访问受限时显示本地操作提示，避免误导你更改 GitHub 令牌权限。",
+    ],
+  },
+  {
     version: "1.1.2",
     date: "2026-09-13",
     changes: [

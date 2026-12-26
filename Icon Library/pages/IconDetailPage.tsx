@@ -16,6 +16,8 @@ import {
 } from "../components/Glass";
 import { glassListPageProps } from "../components/GlassListPage";
 import { formatError } from "../services/errors";
+import { useLocalAction } from "../components/useLocalAction";
+import { copyTextToClipboard, localErrorMessage } from "../services/permissions";
 import { exportPngFile } from "../services/exportPng";
 import { deleteIcon, renameIcon } from "../services/icons";
 import { hasStandardWorkflow, rebuildIndexFromDirectory } from "../services/library";
@@ -73,11 +75,14 @@ export function IconDetailPage(props: {
     }
   }
 
-  async function copyText(value: string, label: string) {
-    await Pasteboard.setString(value);
-    await Dialog.alert({
-      title: "已复制",
-      message: `${label}已复制到剪贴板。`,
+  const runCopy = useLocalAction(icon.url);
+  function copyText(value: string, label: string) {
+    return runCopy(async (current) => {
+      if (!(await copyTextToClipboard(value, current))) return;
+      await Dialog.alert({
+        title: "已复制",
+        message: `${label}已复制到剪贴板。`,
+      });
     });
   }
 
@@ -92,7 +97,7 @@ export function IconDetailPage(props: {
     } catch (error) {
       await Dialog.alert({
         title: "导出失败",
-        message: formatError(error),
+        message: localErrorMessage(error, "fileSystem", "无法导出 PNG，请检查图片和可用空间后重试。"),
       });
     } finally {
       setBusy(false);

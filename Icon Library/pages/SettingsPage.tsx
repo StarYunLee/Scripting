@@ -8,6 +8,7 @@ import {
   Toolbar,
   ToolbarItem,
   VStack,
+  useEffect,
   useState,
 } from "scripting";
 import { CURRENT_VERSION } from "../changelog";
@@ -23,6 +24,8 @@ import {
   glassRowBackground,
 } from "../components/Glass";
 import { glassListPageProps } from "../components/GlassListPage";
+import { useLocalAction } from "../components/useLocalAction";
+import { copyTextToClipboard } from "../services/permissions";
 import type { IconLibrarySettings, RepoProfileStore } from "../services/models";
 import {
   defaultSettings,
@@ -68,17 +71,20 @@ export function SettingsPage(props: {
   const [destination, setDestination] = useState<Destination>(null);
   const [newProfileDraft, setNewProfileDraft] =
     useState<NewProfileDraft | null>(null);
-  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const ready = isLibraryReady(settings);
   const subUrl = ready ? subscribeUrl(settings) : "";
 
-  async function copySubscribe() {
-    if (!subUrl) {
-      return;
-    }
-    await Pasteboard.setString(subUrl);
-    setCopyStatus("已复制到剪贴板");
-    setTimeout(() => setCopyStatus(null), 1600);
+  const runCopy = useLocalAction(subUrl);
+  useEffect(() => setCopiedUrl(null), [subUrl]);
+  function copySubscribe() {
+    if (!subUrl) return;
+    return runCopy(async (current) => {
+      setCopiedUrl(null);
+      if (!(await copyTextToClipboard(subUrl, current))) return;
+      setCopiedUrl(subUrl);
+      setTimeout(() => { if (current()) setCopiedUrl(null); }, 1600);
+    });
   }
 
   function openSelectedProfile() {
@@ -223,7 +229,7 @@ export function SettingsPage(props: {
             {ready && subUrl ? (
               <GlassCopyInfoRow
                 value={subUrl}
-                note={copyStatus ?? "由当前仓库和索引文件自动生成"}
+                note={copiedUrl === subUrl ? "已复制到剪贴板" : "由当前仓库和索引文件自动生成"}
                 action={copySubscribe}
               />
             ) : (

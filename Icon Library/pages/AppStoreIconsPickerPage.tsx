@@ -33,6 +33,7 @@ import {
 } from "../services/appStoreIcons";
 import { confirmAddedDraft } from "../services/addDraftFlow";
 import { formatError } from "../services/errors";
+import { localErrorMessage } from "../services/permissions";
 import { exportPngFile } from "../services/exportPng";
 import type { UploadDraft } from "../services/models";
 
@@ -90,7 +91,7 @@ function AppStoreDetailPage(props: {
     } catch (error) {
       await Dialog.alert({
         title: "导出失败",
-        message: formatError(error),
+        message: localErrorMessage(error, "fileSystem", "无法导出 PNG，请检查图片和可用空间后重试。"),
       });
     } finally {
       setBusy(null);

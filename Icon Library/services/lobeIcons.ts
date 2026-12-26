@@ -1,4 +1,5 @@
 import { Script } from "scripting";
+import { requireAccess } from "./permissions";
 import type { UploadDraft } from "./models";
 import type { LobeIconCatalogItem } from "./lobeIconsCatalog";
 import { buildFilename, sanitizeIconName, splitFilename } from "./names";
@@ -112,6 +113,7 @@ function isCatalogItem(value: unknown): value is LobeIconCatalogItem {
 export function loadLobeIconsCatalog(): Promise<readonly LobeIconCatalogItem[]> {
   if (!catalogPromise) {
     catalogPromise = (async () => {
+      await requireAccess("fileSystem");
       const path = `${Script.directory}/resources/lobe-icons.json`;
       const text = await FileManager.readAsString(path);
       const parsed = JSON.parse(text) as unknown;

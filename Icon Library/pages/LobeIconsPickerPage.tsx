@@ -30,6 +30,7 @@ import {
 } from "../components/IconGlassTile";
 import { PageBackground } from "../components/PageBackground";
 import { formatError } from "../services/errors";
+import { localErrorMessage } from "../services/permissions";
 import { confirmAddedDraft, confirmAddedDrafts } from "../services/addDraftFlow";
 import { exportPngFile } from "../services/exportPng";
 import {
@@ -191,7 +192,7 @@ function LobeIconDetailPage(props: {
     } catch (error) {
       await Dialog.alert({
         title: "导出失败",
-        message: formatError(error),
+        message: localErrorMessage(error, "fileSystem", "无法导出 PNG，请检查图片和可用空间后重试。"),
       });
     } finally {
       setBusy(null);
@@ -392,7 +393,9 @@ export function LobeIconsPickerPage(props: {
       })
       .catch((error) => {
         if (active) {
-          setCatalogError(formatError(error));
+          setCatalogError(localErrorMessage(
+            error, "fileSystem", "无法载入内置图标目录，请检查文件是否完整后重试。",
+          ));
         }
       })
       .finally(() => {

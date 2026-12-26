@@ -25,15 +25,17 @@ export function formatError(error: unknown): string {
       ? raw
       : "GitHub API 请求已达到速率限制，请稍后再试。";
   }
+  // A native permission error alone is not evidence of missing GitHub scopes.
+  const denied = /permission denied|insufficient permission|write permission|写入权限/.test(lower);
   if (
     lower.includes("resource not accessible by personal access token") ||
-    lower.includes("permission denied") ||
-    lower.includes("insufficient permission") ||
     lower.includes("push access") ||
-    lower.includes("write permission") ||
-    lower.includes("写入权限")
+    (denied && /github|repository|目标仓库|contents:/.test(lower))
   ) {
     return "目标仓库没有写入权限。请确认 Token 已授权目标仓库，并授予 Contents: Read and write。";
+  }
+  if (denied) {
+    return "访问被拒绝，请检查当前操作所需的权限后重试。";
   }
   if (
     lower.includes("bad credentials") ||

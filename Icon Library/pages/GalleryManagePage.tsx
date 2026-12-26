@@ -7,6 +7,8 @@ import {
 } from "../components/Glass";
 import { glassListPageProps } from "../components/GlassListPage";
 import { formatError } from "../services/errors";
+import { useLocalAction } from "../components/useLocalAction";
+import { copyTextToClipboard } from "../services/permissions";
 import type { RemoteLibrary, RemoteLibraryStore } from "../services/models";
 import {
   addRemoteLibrary,
@@ -24,11 +26,14 @@ function LibraryManageRow(props: {
 }) {
   const { item, isCurrent, onSelect, onRename, onRemove } = props;
 
-  async function copyUrl() {
-    await Pasteboard.setString(item.jsonUrl);
-    await Dialog.alert({
-      title: "已复制",
-      message: "订阅地址已复制到剪贴板。",
+  const runCopy = useLocalAction(item.jsonUrl);
+  function copyUrl() {
+    return runCopy(async (current) => {
+      if (!(await copyTextToClipboard(item.jsonUrl, current))) return;
+      await Dialog.alert({
+        title: "已复制",
+        message: "订阅地址已复制到剪贴板。",
+      });
     });
   }
 

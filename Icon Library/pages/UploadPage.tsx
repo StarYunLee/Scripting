@@ -6,6 +6,7 @@ import {
   Text,
   TextField,
   VStack,
+  useEffect,
   useState,
   List,
 } from "scripting";
@@ -19,6 +20,8 @@ import {
 import { glassListPageProps } from "../components/GlassListPage";
 import { findIconByFilename } from "../services/catalog";
 import { formatError } from "../services/errors";
+import { useLocalAction } from "../components/useLocalAction";
+import { localErrorMessage } from "../services/permissions";
 import { getGithubAvailability } from "../services/github";
 import { uploadIcons } from "../services/icons";
 import type {
@@ -118,17 +121,31 @@ export function UploadPage(props: {
     });
   }
 
-  async function addDrafts(kind: "photos" | "files") {
-    try {
-      const picked =
-        kind === "photos" ? await pickPhotosAsDrafts() : await pickFilesAsDrafts();
-      appendDrafts(picked, "已加入");
-    } catch (error) {
-      await Dialog.alert({
-        title: "选择图片失败",
-        message: formatError(error),
-      });
-    }
+  const runPicker = useLocalAction(profileId);
+  const [picking, setPicking] = useState(false);
+  useEffect(() => setPicking(false), [profileId]);
+  function addDrafts(kind: "photos" | "files") {
+    if (busy || picking) return;
+    return runPicker(async (current) => {
+      setPicking(true);
+      const photos = kind === "photos";
+      try {
+        const picked = photos ? await pickPhotosAsDrafts() : await pickFilesAsDrafts(current);
+        if (current()) appendDrafts(picked, "已加入");
+      } catch (error) {
+        if (!current()) return;
+        await Dialog.alert({
+          title: "选择图片失败",
+          message: localErrorMessage(
+            error,
+            photos ? "photos" : "fileSystem",
+            photos ? "无法读取所选照片，请重新选择。" : "无法读取所选图标，请检查文件格式和访问权限。",
+          ),
+        });
+      } finally {
+        if (current()) setPicking(false);
+      }
+    });
   }
 
   function handleExternalPick(
@@ -186,6 +203,7 @@ export function UploadPage(props: {
   }
 
   async function uploadAll() {
+    if (busy || picking) return;
     if (!isLibraryReady(settings)) {
       await Dialog.alert({
         title: "尚未配置图标库",
@@ -302,21 +320,25 @@ export function UploadPage(props: {
           <GlassGroup>
             <GlassActionRow
               title="从相册选择"
+              disabled={busy || picking}
               action={() => addDrafts("photos")}
             />
             <GlassDivider />
             <GlassActionRow
               title="从文件选择"
+              disabled={busy || picking}
               action={() => addDrafts("files")}
             />
             <GlassDivider />
             <GlassActionRow
               title="从 Lobe Icons 选择"
+              disabled={busy || picking}
               action={() => openPicker("lobe")}
             />
             <GlassDivider />
             <GlassActionRow
               title="从 App Store 选择"
+              disabled={busy || picking}
               action={() => openPicker("appstore")}
             />
           </GlassGroup>
@@ -381,7 +403,7 @@ export function UploadPage(props: {
             <GlassGroup>
               <GlassActionRow
                 title={busy ? "正在提交…" : "提交到仓库"}
-                disabled={busy}
+                disabled={busy || picking}
                 action={() => {
                   void uploadAll();
                 }}
