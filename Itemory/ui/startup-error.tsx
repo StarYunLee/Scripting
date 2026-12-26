@@ -1,5 +1,6 @@
 import { Image, Spacer, Text, VStack, type Color } from "scripting";
 
+import { SCRIPT_PERMISSIONS, type AccessProblem } from "../services/permissions";
 import { StartupActionButton } from "./startup-action";
 
 function StartupContent(props: {
@@ -74,6 +75,27 @@ export function ProRequiredPage(props: {
       title="需要 Scripting Pro"
       description="Itemory 使用 SQLite 在本机保存物品、收支和回顾数据。SQLite 是 Scripting Pro 功能，开通后才能初始化并使用 Itemory。"
       detail="开通后重新运行 Itemory，或点击“重新检查”。"
+      checking={props.checking}
+      retryTitle="重新检查"
+      onRetry={props.onRetry}
+      onExit={props.onExit}
+    />
+  );
+}
+
+export function PermissionRequiredPage(props: {
+  problem: AccessProblem;
+  checking: boolean;
+  onRetry: () => void;
+  onExit: () => void;
+}) {
+  return (
+    <StartupContent
+      systemImage="lock.fill"
+      iconColor="systemOrange"
+      title={props.problem.title}
+      description={`${props.problem.message}在确认权限前，Itemory 无法读写本机物品库。`}
+      detail={`请前往「${SCRIPT_PERMISSIONS}」查看设置，返回后重新检查。`}
       checking={props.checking}
       retryTitle="重新检查"
       onRetry={props.onRetry}

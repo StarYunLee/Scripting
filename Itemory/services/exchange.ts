@@ -21,7 +21,7 @@ import {
   type MutationContext,
 } from "./mutation";
 import { getPendingState } from "./pending-state";
-import { COVERS_DIR, ROOT_DIR, coverFilePath, ensureDataDirectories } from "./paths";
+import { coverFilePath, ensureDataDirectories, initializeDataPaths } from "./paths";
 import { notifyDataChanged } from "./change-store";
 import { invalidateCoverValidation } from "./covers";
 import {
@@ -34,7 +34,7 @@ import {
   type CoverBytes,
 } from "./asset-blob-store";
 
-const journalDir = () => Path.join(ROOT_DIR, "exchange-journals");
+const journalDir = () => Path.join(initializeDataPaths().DATA_HOME, "exchange-journals");
 let running = false;
 async function cleanup(path: string): Promise<void> {
   try {
@@ -436,7 +436,7 @@ export async function importExchangeData(): Promise<void> {
       for (const a of assets.values())
         await FileManager.rename(
           Path.join(ready, a.filename),
-          Path.join(COVERS_DIR, a.filename),
+          Path.join(initializeDataPaths().COVERS_DIR, a.filename),
         );
       await executeMutationBatch(
         db,

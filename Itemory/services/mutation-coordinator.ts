@@ -1,6 +1,5 @@
 import { getPendingState } from "./pending-state";
-import { DATA_HOME } from "./paths";
-import { Path } from "scripting";
+import { initializeDataPaths } from "./paths";
 
 // Serializes entire command bodies in this JS instance only.
 // Database CAS/receipts remain the authority across instances.
@@ -30,7 +29,7 @@ export function requireRestartAfterRestore(notifyView = true): void {
   }
 }
 export function assertSessionWritable(): void {
-  if (restartRequired || FileManager.existsSync(Path.join(DATA_HOME, "restore-work")))
+  if (restartRequired || FileManager.existsSync(initializeDataPaths().RESTORE_WORK))
     throw new Error("备份恢复待核对，请完全退出并重新打开 Itemory 后继续操作。");
 }
 /**

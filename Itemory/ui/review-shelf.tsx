@@ -12,6 +12,7 @@ import type { ReviewItem } from "../services/review";
 import type { ShelfRow } from "../services/review-shelf";
 import { invalidateCoverValidation, resolveCoverPath } from "../services/covers";
 import { UniversalIcon } from "./UniversalIcon";
+import { coverIsVisible, isDataAccessSuspended } from "../services/paths";
 
 const DISPLAY_EDGE = 92;
 const DISPLAY_HEIGHT = 104;
@@ -38,14 +39,7 @@ function ShelfCover(props: { item: ReviewItem; edge: number }) {
     if (!assetId) return;
     active = true;
     const revision = item.revision;
-    const usable = (path: string | null): path is string => {
-      if (!path) return false;
-      try {
-        return FileManager.existsSync(path);
-      } catch {
-        return false;
-      }
-    };
+    const usable = (path: string | null): path is string => !!path && coverIsVisible(path);
     void (async () => {
       try {
         let result = await resolveCoverPath(assetId);
@@ -73,7 +67,7 @@ function ShelfCover(props: { item: ReviewItem; edge: number }) {
     cover.revision === item.revision
       ? cover.path
       : null;
-  if (path) {
+  if (path && !isDataAccessSuspended()) {
     return (
       <Image
         filePath={path}

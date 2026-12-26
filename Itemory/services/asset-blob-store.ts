@@ -20,7 +20,7 @@
  */
 import { Path } from "scripting";
 import {
-  DRAFTS_DIR,
+  draftFilePath,
   coverCacheDirectory,
   coverCacheFilePath,
   coverFilePath,
@@ -469,7 +469,7 @@ export async function materializeCoverFile(
   let temporary: string;
   try {
     target = coverCacheFilePath(assetId);
-    temporary = Path.join(DRAFTS_DIR, `${UUID.string()}.png`);
+    temporary = draftFilePath(`${UUID.string()}.png`);
   } catch {
     return null;
   }

@@ -1,4 +1,4 @@
-import { PREFS_PATH } from "./paths";
+import { initializeDataPaths, isDataAccessSuspended } from "./paths";
 import { assertSessionWritable } from "./mutation-coordinator";
 
 export type InventoryLayout = "list" | "card";
@@ -35,8 +35,15 @@ function clonePrefs(prefs: Prefs): Prefs {
   };
 }
 
+function defaultPrefs(): Prefs {
+  return { inventoryLayout: "list", hiddenCategoryIds: [], uiTheme: "native" };
+}
+
 function readPrefs(): Prefs {
   if (cached) return cached;
+  // Do not cache a placeholder as the user's preferences during a recheck.
+  if (isDataAccessSuspended()) return defaultPrefs();
+  const { PREFS_PATH } = initializeDataPaths();
   try {
     if (FileManager.existsSync(PREFS_PATH)) {
       const parsed = JSON.parse(
@@ -62,11 +69,7 @@ function readPrefs(): Prefs {
   } catch {
     // keep default
   }
-  cached = {
-    inventoryLayout: "list",
-    hiddenCategoryIds: [],
-    uiTheme: "native",
-  };
+  cached = defaultPrefs();
   return cached;
 }
 
@@ -80,7 +83,7 @@ async function commitPrefs<Result>(
   const write = async () => {
     const { next, result } = derive(clonePrefs(readPrefs()));
     try {
-      await FileManager.writeAsString(PREFS_PATH, JSON.stringify(next));
+      await FileManager.writeAsString(initializeDataPaths().PREFS_PATH, JSON.stringify(next));
       cached = clonePrefs(next);
       lastWriteSucceeded = true;
       outcome = { success: true, result };

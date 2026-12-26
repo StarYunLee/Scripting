@@ -68,11 +68,12 @@ import {
   tsToYmd,
   ymdToTs,
 } from "../services/format";
-import { draftFilePath } from "../services/paths";
+import { coverIsVisible, draftFilePath, isDataAccessSuspended } from "../services/paths";
 import { filterSelectableCategories } from "../services/prefs";
 import { getItemDetail, listCategories, listTags } from "../services/queries";
 import { matchBestCategory } from "../services/ai-vision";
 import { buildAiCutoutDiagnostic } from "../services/ai-cutout";
+import { allowDiagnosticCopy } from "../services/permissions";
 import { createItem, updateItem } from "../services/commands";
 import { getDatabase } from "../services/db";
 
@@ -377,6 +378,8 @@ export function ItemEditorPage(props: {
   const [aiPreparing, setAiPreparing] = useState(false);
   const [aiCoverError, setAiCoverError] = useState("");
   const [aiDiagnosticCopied, setAiDiagnosticCopied] = useState(false);
+  const copyingDiagnostic = useRef(false);
+  const copyRevision = useRef(0);
   const aiRetrying = useRef(false);
   const [icon, setIcon] = useState<string | null>(null);
 
@@ -408,13 +411,7 @@ export function ItemEditorPage(props: {
           draftCoverRef.current !== null
         )
           return;
-        let visible = false;
-        try {
-          visible = !!restored.path && FileManager.existsSync(restored.path);
-        } catch {
-          visible = false;
-        }
-        if (visible) {
+        if (restored.path && coverIsVisible(restored.path)) {
           setResolvedCoverPath(restored.path);
           setCoverRepairTick((n) => n + 1);
         }
@@ -812,17 +809,29 @@ export function ItemEditorPage(props: {
   /** Copy the scrubbed cutout diagnostic (host, model, path, response structure; never key/prompt/image). */
   async function copyAiCoverDiagnostic() {
     const cutout = aiSnapshot?.result.cutout;
-    if (!cutout) return;
+    if (!cutout || copyingDiagnostic.current) return;
+    const current = () => {
+      const latest = aiSession.current?.getSnapshot();
+      return !editorClosed.current && !latest?.closed && latest?.result.cutout === cutout;
+    };
+    if (!current()) return;
+    copyingDiagnostic.current = true;
+    const revision = ++copyRevision.current;
+    setAiDiagnosticCopied(false);
     try {
+      if (!(await allowDiagnosticCopy(current)) || !current()) return;
       await Pasteboard.setString(buildAiCutoutDiagnostic(cutout));
-      if (editorClosed.current) return;
+      if (!current()) return;
       setAiDiagnosticCopied(true);
       setTimeout(() => {
-        if (!editorClosed.current) setAiDiagnosticCopied(false);
+        if (!editorClosed.current && revision === copyRevision.current)
+          setAiDiagnosticCopied(false);
       }, 2000);
     } catch {
-      if (!editorClosed.current)
-        await Dialog.alert({ title: "诊断未能复制", message: "请稍后重试。" });
+      if (current())
+        await Dialog.alert({ title: "诊断未能复制", message: "无法写入剪贴板，请稍后重试。" });
+    } finally {
+      copyingDiagnostic.current = false;
     }
   }
 
@@ -1134,7 +1143,7 @@ export function ItemEditorPage(props: {
 
   // 草稿优先；已入库封面只认解析出的缓存路径，绝不回落到 covers/<id>.png 副本。
   const coverPath = draftCoverFile
-    ? draftFilePath(draftCoverFile)
+    ? (isDataAccessSuspended() ? null : draftFilePath(draftCoverFile))
     : coverFile
       ? resolvedCoverPath
       : null;
@@ -1149,7 +1158,7 @@ export function ItemEditorPage(props: {
     !aiSnapshot.closed &&
     (!!aiCoverError ||
       ["failed", "ignored", "cancelled"].includes(aiSnapshot.cutoutStatus));
-  const hasVisibleCover = !!coverPath && FileManager.existsSync(coverPath);
+  const hasVisibleCover = !!coverPath && coverIsVisible(coverPath);
 
   // A failed initial read must not be a dead end. This screen is rendered
   // instead of the (disabled) form, so «重新载入» and «取消» stay tappable.

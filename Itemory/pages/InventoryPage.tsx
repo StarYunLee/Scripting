@@ -22,6 +22,7 @@ import {
   useEffect,
   useState,
 } from "scripting";
+import { coverIsVisible } from "../services/paths";
 import { DelayedSpinner } from "../ui/delayed-spinner";
 import type { InventoryStatusFilter, ItemCardViewData } from "../models/types";
 import {
@@ -77,7 +78,7 @@ function ItemThumb(props: { card: ItemCardViewData; size: number }) {
   const { card, size } = props;
   const path = card.coverPath;
 
-  if (path && FileManager.existsSync(path)) {
+  if (path && coverIsVisible(path)) {
     return (
       <Image
         filePath={path}

@@ -11,7 +11,7 @@
 
 Itemory 是一款运行在 Scripting App 中的个人物品管理工具。买下一件物品时记下价格，使用期间补上维修和配件支出，转手时记下回收金额。打开物品详情，就能看到它陪伴了你多久，以及平均每天花了多少钱。
 
-当前版本：`1.0.0`
+当前版本：`26.1226.1`
 
 ## 功能
 
@@ -27,6 +27,12 @@ Itemory 是一款运行在 Scripting App 中的个人物品管理工具。买下
 [一键导入 Itemory](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FItemory.scripting%22%5D) · [下载安装包](../Itemory.scripting)
 
 使用仓库源码时，将整个 `Itemory/` 目录放入 Scripting 的脚本目录，在脚本列表中打开 **Itemory**。点击「物品」右上角的 `+` 即可手动添加第一件物品。日常记录、统计和备份均可离线使用。
+
+## 脚本权限
+
+首次从 Scripting 打开时，请允许文件访问，用于保存物品、封面和偏好。在原生 Mac 版中还需允许 SQLite，才能打开本机物品库。权限未齐时会暂停加载。可在「Scripting → 设置 → 脚本权限 → Itemory」更改选择，然后回到脚本重新检查。Scripting Pro 资格需单独满足。
+
+选择封面或订单截图时使用系统照片选择器，只取你选中的图片。仅在点击复制 AI 诊断信息时请求剪贴板权限。拒绝复制不影响录入和浏览。
 
 ## 怎样计算一件物品的成本
 

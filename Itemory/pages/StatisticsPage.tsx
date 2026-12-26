@@ -26,6 +26,7 @@ import {
   useEffect,
   useState,
 } from "scripting";
+import { coverIsVisible } from "../services/paths";
 import { formatMinorMoney } from "../services/format";
 import { safeAddMinor } from "../domain/validation";
 import { ITEM_STATUS_META } from "../models/types";
@@ -753,7 +754,7 @@ function CashFlowChart(props: {
 }
 
 function RankingThumb(props: { item: StatisticsRankingItem }) {
-  if (props.item.coverPath && FileManager.existsSync(props.item.coverPath)) {
+  if (props.item.coverPath && coverIsVisible(props.item.coverPath)) {
     return (
       <Image
         filePath={props.item.coverPath}

@@ -1,14 +1,29 @@
 import { ItemoryError } from "../domain/errors";
 import { DEFAULT_CATEGORIES } from "../models/types";
 import { ASSET_BLOB_TABLE } from "./asset-blob-store";
-import { RESTORE_WORK } from "./backup-work";
-import { DB_PATH, ensureDataDirectories } from "./paths";
+import { ensureDataDirectories, initializeDataPaths } from "./paths";
 import { ensureDatabaseSchema } from "./schema";
 import { recoverRestoreAtStartup } from "./backup-single";
 import { timeStartupStep } from "./startup-timing";
 
-let dbInstance: SQLite.Database | null = null;
 let initPromise: Promise<SQLite.Database> | null = null;
+
+// Native Mac closes the handle on revocation, even if the user restores the
+// grant before resuming. Probe only after a successful permission check.
+export async function cachedDatabaseIsUsable(): Promise<boolean> {
+  if (!initPromise) return false;
+  try {
+    const db = await initPromise;
+    await db.fetchAll("SELECT 1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function forgetDatabase(): void {
+  initPromise = null;
+}
 
 /**
  * The one durable record that this database was born here and its default
@@ -49,10 +64,10 @@ function openDatabase(path: string): SQLite.Database {
   }
 }
 
-export function getDatabase(): Promise<SQLite.Database> {
-  if (dbInstance) return Promise.resolve(dbInstance);
+export async function getDatabase(): Promise<SQLite.Database> {
+  const { DB_PATH } = initializeDataPaths();
   if (!initPromise) {
-    initPromise = (async () => {
+    const opening = (async () => {
       const restored = await timeStartupStep(
         "recoverRestoreAtStartup",
         recoverRestoreAtStartup,
@@ -72,12 +87,12 @@ export function getDatabase(): Promise<SQLite.Database> {
         await timeStartupStep("ensureDefaultCategories", () =>
           ensureDefaultCategories(db),
         );
-      dbInstance = db;
       return db;
     })().catch((error) => {
-      initPromise = null;
+      if (initPromise === opening) initPromise = null;
       throw normalizeDatabaseError(error);
     });
+    initPromise = opening;
   }
   return initPromise;
 }
@@ -137,7 +152,7 @@ async function ensureDefaultCategories(db: SQLite.Database): Promise<void> {
     "PRAGMA user_version",
   );
   if (Number(versions[0]?.user_version ?? 0) !== 0) return;
-  if (await FileManager.exists(RESTORE_WORK))
+  if (await FileManager.exists(initializeDataPaths().RESTORE_WORK))
     throw new ItemoryError(
       "STORAGE",
       "恢复尚未完成，未写入默认分类；请重新打开 Itemory 继续核对。",

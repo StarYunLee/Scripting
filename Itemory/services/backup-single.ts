@@ -14,7 +14,7 @@
  * left behind by one of them is kept and refused, never guessed at.
  */
 import { Path } from "scripting";
-import { COVERS_DIR, DATA_HOME, PREFS_PATH } from "./paths";
+import { initializeDataPaths } from "./paths";
 import {
   ASSET_BLOBS_DDL,
   ASSET_BLOBS_TABLE,
@@ -46,10 +46,7 @@ import { backupIdentifier } from "./backup-read";
 import { APP_METADATA_TABLE, inspectMetadataTable } from "./metadata-schema";
 import { TRUSTED_SCHEMA_SQL, ensureDatabaseSchema } from "./schema";
 import {
-  MANIFEST,
   RECEIPT_KIND,
-  RESTORE_WORK,
-  SINGLE_SNAPSHOT,
   assertLiveDatabase,
   assertNoPendingFiles,
   cleanupCompleted,
@@ -199,6 +196,7 @@ export async function digestDatabase(
 // --------------------------------------------------------------- writer ----
 
 async function readPrefsText(): Promise<string | null> {
+  const { PREFS_PATH } = initializeDataPaths();
   if (!(await has(PREFS_PATH))) return null;
   await assertPlainFile(PREFS_PATH, PREFERS_LIMIT);
   const text = await FileManager.readAsString(PREFS_PATH);
@@ -372,6 +370,7 @@ function singleManifestHash(value: Omit<SingleManifest, "hash">): string {
  * resumed, completed or deleted on the strength of a guess.
  */
 async function assertStagedWork(): Promise<void> {
+  const { MANIFEST } = initializeDataPaths();
   if (!(await has(MANIFEST)))
     throw new Error(
       "恢复暂存来自旧版备份格式，当前版本无法继续；已保留暂存，请重新选择 .itemory 备份",
@@ -398,6 +397,7 @@ async function readSingleWork(): Promise<{
   manifest: SingleManifest;
   prefsText: string | null;
 }> {
+  const { MANIFEST, SINGLE_SNAPSHOT } = initializeDataPaths();
   demand(await has(MANIFEST), "恢复暂存尚不完整，未允许进入数据；请保留原备份");
   demand(await has(SINGLE_SNAPSHOT), "恢复暂存尚不完整，未允许进入数据；请保留原备份");
   const text = await FileManager.readAsString(MANIFEST);
@@ -451,6 +451,7 @@ async function readSingleWork(): Promise<{
 
 /** Stages one verified single-file snapshot. No live SQL and no records.json. */
 export async function stageSingleFileRestore(file: string): Promise<void> {
+  const { RESTORE_WORK, MANIFEST, SINGLE_SNAPSHOT } = initializeDataPaths();
   demand(!(await has(RESTORE_WORK)), "已有恢复尚未核对完成，请重新打开 Itemory");
   await assertPlainFile(file, SINGLE_FILE_LIMIT);
   // Every check that can reject the payload runs before restore-work exists.
@@ -579,6 +580,7 @@ async function committedSingle(
  * the SQL commit. `backup_document` is never copied into live data.
  */
 function restoreSteps(manifest: SingleManifest): SQLite.TransactionStep[] {
+  const { SINGLE_SNAPSHOT } = initializeDataPaths();
   const steps: SQLite.TransactionStep[] = [
     { sql: `ATTACH DATABASE ? AS ${SOURCE_SCHEMA}`, args: [SINGLE_SNAPSHOT] },
   ];
@@ -644,6 +646,7 @@ function restoreSteps(manifest: SingleManifest): SQLite.TransactionStep[] {
  *    绝不以“恢复”为名删掉未核对的数据。
  */
 async function installCovers(manifest: SingleManifest): Promise<void> {
+  const { SINGLE_SNAPSHOT, COVERS_DIR } = initializeDataPaths();
   const staged = openRestore(SINGLE_SNAPSHOT, true);
   const digests = new Map<string, { sha256: string; byteSize: number }>();
   await scanAssetBlobs(staged, async (row) => {
@@ -676,7 +679,8 @@ async function installCovers(manifest: SingleManifest): Promise<void> {
  */
 export async function finishSingleRestore(): Promise<void> {
   const work = await readSingleWork();
-  const fixed = Path.join(DATA_HOME, "data.sqlite");
+  const { DB_PATH: fixed, MANIFEST, DATA_HOME, COVERS_DIR, PREFS_PATH } =
+    initializeDataPaths();
   let db: SQLite.Database;
   if (await has(fixed)) {
     await assertLiveDatabase(fixed);
@@ -816,7 +820,7 @@ async function isFirstInitRemnant(db: SQLite.Database): Promise<boolean> {
  */
 export async function recoverRestoreAtStartup(): Promise<boolean> {
   demand(!needsRestartAfterRestore(), "请完全退出后再继续恢复核对");
-  const fixed = Path.join(DATA_HOME, "data.sqlite");
+  const { DB_PATH: fixed, RESTORE_WORK, MANIFEST } = initializeDataPaths();
   // One connection and one receipt read per launch. The live database is only
   // checked for being a plain file (see assertLiveDatabase): no imported-backup
   // size budget applies once the user's own data grows.

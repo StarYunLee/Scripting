@@ -15,7 +15,7 @@ import {
   type AiItemWorkflowResult,
 } from "../services/ai-item-workflow";
 import { aiCutoutTrackLabel } from "../services/ai-cutout";
-import { safeAiVisionError } from "../services/ai-vision-diagnostics";
+import { allowDiagnosticCopy } from "../services/permissions";
 import { makeAiItemEditorDraft } from "../services/ai-item-draft";
 import { AiCutoutTestContent } from "./ai-cutout-test-section";
 
@@ -89,26 +89,30 @@ export function AiItemResultView(props: {
 
   async function copyDiagnostic() {
     if (!result || props.busy || copying.current || !alive.current) return;
+    invalidateCopy();
+    setCopied(false);
     copying.current = true;
-    const revision = ++copyRevision.current;
+    const revision = copyRevision.current;
+    const current = () => alive.current && revision === copyRevision.current;
     try {
+      if (!(await allowDiagnosticCopy(current)) || !current()) return;
       const diagnostic = buildAiItemDiagnostic({
         ...result,
         stopped: result.stopped || (!props.busy && !result.complete),
       });
       await Pasteboard.setString(diagnostic);
-      if (!alive.current || revision !== copyRevision.current) return;
+      if (!current()) return;
       setCopied(true);
       copyTimer.current = setTimeout(() => {
         if (alive.current && revision === copyRevision.current)
           setCopied(false);
         copyTimer.current = null;
       }, 2000);
-    } catch (error) {
-      if (alive.current && revision === copyRevision.current)
+    } catch {
+      if (current())
         await Dialog.alert({
           title: "诊断未能复制",
-          message: safeAiVisionError(error),
+          message: "无法写入剪贴板，请稍后重试。",
         });
     } finally {
       if (revision === copyRevision.current) copying.current = false;

@@ -6,7 +6,7 @@ import {
   assertSessionWritable,
 } from "./mutation-coordinator";
 import { assertPlainFile } from "./backup-safe";
-import { RESTORE_WORK } from "./backup-work";
+import { initializeDataPaths } from "./paths";
 import {
   inspectSingleFileBackup,
   isSingleFileBackup,
@@ -162,7 +162,8 @@ async function prepareSingleRestore(
       await stageSingleFileRestore(snapshot);
       requireRestartAfterRestore(false);
     } catch (error) {
-      if (await FileManager.exists(RESTORE_WORK)) requireRestartAfterRestore();
+      if (await FileManager.exists(initializeDataPaths().RESTORE_WORK))
+        requireRestartAfterRestore();
       throw error;
     }
   });

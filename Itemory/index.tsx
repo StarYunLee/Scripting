@@ -8,6 +8,7 @@ import {
   VStack,
   useObservable,
   useEffect,
+  useRef,
   useState,
 } from "scripting";
 import { isItemoryError } from "./domain/errors";
@@ -23,8 +24,11 @@ import {
 } from "./services/mutation-coordinator";
 import { notifyDataChanged } from "./services/change-store";
 import { checkDayChangeNow, subscribeDayChanges } from "./services/day-change";
-import { getDatabase } from "./services/db";
+import { cachedDatabaseIsUsable, forgetDatabase, getDatabase } from "./services/db";
+import { suspendDataAccess } from "./services/paths";
+import { requestDataAccess, type AccessProblem } from "./services/permissions";
 import {
+  forgetPendingDatabase,
   pruneReceiptsAfterStartup,
   quarantineCorruptPendingMutations,
   reconcilePendingMutations,
@@ -38,8 +42,11 @@ import { PendingBlockedPage } from "./ui/pending-blocked";
 import { markStartup, timeStartupStep } from "./services/startup-timing";
 import {
   InitializationErrorPage,
+  PermissionRequiredPage,
   ProRequiredPage,
 } from "./ui/startup-error";
+
+type DataCheck = "initialize" | "resume" | "pending" | "quarantine";
 
 function AppRoot() {
   const [restartNeeded, setRestartNeeded] = useState(needsRestartAfterRestore);
@@ -52,82 +59,145 @@ function AppRoot() {
   const [initializing, setInitializing] = useState(false);
   const [browseReadOnly, setBrowseReadOnly] = useState(false);
   const [initError, setInitError] = useState<unknown>(null);
+  const [accessProblem, setAccessProblem] = useState<AccessProblem | null>(null);
+  const session = useRef({
+    active: false,
+    ready: false,
+    checking: false,
+    requesting: false,
+    resumePending: false,
+  }).current;
   const [pendingState, setPendingState] =
     useState<PendingState>(getPendingState);
 
   useEffect(() => subscribePendingState(setPendingState), []);
-  useEffect(() => subscribeDayChanges(notifyDataChanged), []);
 
-  async function reconcilePending(): Promise<void> {
-    const db = await timeStartupStep("getDatabase", getDatabase);
-    const unresolved = await timeStartupStep("reconcilePendingMutations", () =>
-      reconcilePendingMutations(db),
-    );
-    if (unresolved.length > 0) {
-      console.log(
-        `[Mutation] ${unresolved.length} pending operation(s) require reconciliation before retry.`,
+  function active() {
+    return session.active && !needsRestartAfterRestore();
+  }
+
+  function stop() {
+    session.active = false;
+    suspendDataAccess(true);
+  }
+
+  function exit() {
+    stop();
+    Script.exit();
+  }
+
+  async function checkData(action: DataCheck) {
+    const starting = !session.ready;
+    suspendDataAccess(true);
+    try {
+      session.requesting = true;
+      const problem = await requestDataAccess();
+      session.requesting = false;
+      if (!active()) return;
+      if (problem || (!starting && !(await cachedDatabaseIsUsable()))) {
+        forgetDatabase();
+        forgetPendingDatabase();
+      }
+      if (!active()) return;
+      if (problem) {
+        session.ready = false;
+        setAccessProblem(problem);
+        setDbReady(false);
+        setBrowseReadOnly(false);
+        return;
+      }
+      suspendDataAccess(false);
+      const db = await timeStartupStep("getDatabase", getDatabase);
+      if (!active()) return;
+      if (action === "quarantine") {
+        await quarantineCorruptPendingMutations();
+        if (!active()) return;
+      }
+
+      // The inventory may render during reconciliation. The write gate below
+      // covers both the permission check and reconciliation on every entry.
+      const reconciled = timeStartupStep("reconcilePendingMutations", () =>
+        reconcilePendingMutations(db),
       );
+      if (starting) {
+        session.ready = true;
+        markStartup("dbReady");
+        setInitError(null);
+        setAccessProblem(null);
+        setDbReady(true);
+      }
+      if (action === "resume" && !session.resumePending) {
+        checkDayChangeNow();
+        notifyDataChanged();
+      }
+      try {
+        await reconciled;
+      } catch {
+        // Reconciliation publishes lastError for PendingBlockedPage.
+        return;
+      }
+      if (starting && active() && !session.resumePending) {
+        void coordinateMutation(async () => {
+          if (active() && session.ready) await pruneReceiptsAfterStartup(db);
+        }).catch(() => console.log("[Mutation] Receipt pruning skipped"));
+      }
+    } catch (error) {
+      if (!active()) return;
+      session.ready = false;
+      setAccessProblem(null);
+      setInitError(error);
+      setDbReady(false);
+    } finally {
+      session.requesting = false;
+      if (starting && active()) setInitializing(false);
     }
   }
 
-  useEffect(() => {
-    const unsubscribe = Script.onResume(() => {
-      checkDayChangeNow();
-      notifyDataChanged();
-      void reconcilePending().catch((error) => {
-        console.log(
-          `[Mutation] Resume reconciliation failed: ${String(error)}`,
-        );
-      });
-    });
-    return unsubscribe;
-  }, []);
+  async function runChecks(action: DataCheck) {
+    try {
+      // A resume during reconciliation needs a fresh decision before queued
+      // mutations run. Multiple such events share the same follow-up check.
+      do {
+        session.resumePending = false;
+        await checkData(action);
+        action = "resume";
+      } while (session.resumePending && active());
+    } finally {
+      session.checking = false;
+    }
+  }
+
+  function check(action: DataCheck) {
+    if (!active()) return;
+    if (session.checking) {
+      if (action === "resume" && !session.requesting) session.resumePending = true;
+      return;
+    }
+    session.checking = true;
+    if (!session.ready) setInitializing(true);
+    holdWritesUntil(runChecks(action));
+  }
 
   useEffect(() => {
-    let active = true;
-    void (async () => {
-      let db: SQLite.Database;
-      try {
-        db = await timeStartupStep("getDatabase", getDatabase);
-      } catch (e) {
-        if (active) setInitError(e);
-        return;
-      }
-      // Pending reconciliation runs in the background; every mutation waits
-      // for it. A failure sets lastError, which shows PendingBlockedPage.
-      const reconciled = reconcilePending();
-      holdWritesUntil(reconciled);
-      markStartup("dbReady");
-      if (active) setDbReady(true);
-      try {
-        await reconciled;
-      } catch (error) {
-        console.log(`[Mutation] Startup reconciliation failed: ${String(error)}`);
-        return;
-      }
-      if (!active) return;
-      void coordinateMutation(() => pruneReceiptsAfterStartup(db)).catch(
-        (error) => console.log(`[Mutation] Receipt pruning skipped: ${String(error)}`),
-      );
-    })();
+    session.active = true;
+    const unsubscribe = Script.onResume(() => check("resume"));
+    const unsubscribeDay = subscribeDayChanges(() => {
+      if (active() && session.ready && !session.checking) notifyDataChanged();
+    });
+    check("initialize");
     return () => {
-      active = false;
+      stop();
+      unsubscribe();
+      unsubscribeDay();
     };
   }, []);
 
   function retryPending() {
-    setInitError(null);
-    void reconcilePending().catch(setInitError);
+    check("pending");
   }
 
   function retryInitialization() {
-    setInitError(null);
-    setDbReady(false);
-    setInitializing(true);
-    void reconcilePending()
-      .then(() => setDbReady(true))
-      .catch(setInitError)
-      .finally(() => setInitializing(false));
+    check("initialize");
   }
 
   async function confirmQuarantineCorrupt() {
@@ -138,13 +208,7 @@ function AppRoot() {
       confirmLabel: "隔离并核对",
       cancelLabel: "取消",
     });
-    if (!confirmed) return;
-    try {
-      await quarantineCorruptPendingMutations();
-      await reconcilePending();
-    } catch (error) {
-      setInitError(error instanceof Error ? error.message : String(error));
-    }
+    if (confirmed && session.ready) check("quarantine");
   }
 
   if (restartNeeded) {
@@ -158,12 +222,23 @@ function AppRoot() {
     );
   }
 
+  if (accessProblem) {
+    return (
+      <PermissionRequiredPage
+        problem={accessProblem}
+        checking={initializing}
+        onRetry={retryInitialization}
+        onExit={exit}
+      />
+    );
+  }
+
   if (isItemoryError(initError, "PRO_REQUIRED")) {
     return (
       <ProRequiredPage
         checking={initializing}
         onRetry={retryInitialization}
-        onExit={() => Script.exit()}
+        onExit={exit}
       />
     );
   }
@@ -174,7 +249,7 @@ function AppRoot() {
         message={initError instanceof Error ? initError.message : String(initError)}
         checking={initializing}
         onRetry={retryInitialization}
-        onExit={() => Script.exit()}
+        onExit={exit}
       />
     );
   }
@@ -201,7 +276,7 @@ function AppRoot() {
         count={pendingState.unresolvedCount}
         recoverableCount={pendingState.recoverableCount}
         corruptCount={pendingState.corruptCount}
-        checking={pendingState.checking}
+        checking={pendingState.checking || initializing}
         error={pendingState.lastError}
         onRetry={retryPending}
         onBrowse={() => setBrowseReadOnly(true)}

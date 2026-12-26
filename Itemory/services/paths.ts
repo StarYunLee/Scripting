@@ -1,17 +1,49 @@
 import { Path } from "scripting";
 
-const DEFAULT_ROOT_DIR = Path.join(
-  FileManager.appGroupDocumentsDirectory,
-  "itemory",
-);
+// Even reading the app group directory must wait for the startup grant.
+// All paths, including the recovery workspace, share the same fixed root.
+function buildDataPaths() {
+  const root = Path.join(FileManager.appGroupDocumentsDirectory, "itemory");
+  const restore = Path.join(root, "restore-work");
+  return {
+    DATA_HOME: root,
+    DB_PATH: Path.join(root, "data.sqlite"),
+    COVERS_DIR: Path.join(root, "covers"),
+    DRAFTS_DIR: Path.join(root, "drafts"),
+    PENDING_DIR: Path.join(root, "pending"),
+    PREFS_PATH: Path.join(root, "prefs.json"),
+    RESTORE_WORK: restore,
+    MANIFEST: Path.join(restore, "manifest.json"),
+    SINGLE_SNAPSHOT: Path.join(restore, "snapshot.sqlite"),
+  } as const;
+}
 
-export const DATA_HOME = DEFAULT_ROOT_DIR;
-export let ROOT_DIR = DEFAULT_ROOT_DIR;
-export let DB_PATH = Path.join(ROOT_DIR, "data.sqlite");
-export let COVERS_DIR = Path.join(ROOT_DIR, "covers");
-export let DRAFTS_DIR = Path.join(ROOT_DIR, "drafts");
-export let PENDING_DIR = Path.join(ROOT_DIR, "pending");
-export let PREFS_PATH = Path.join(ROOT_DIR, "prefs.json");
+let paths: ReturnType<typeof buildDataPaths> | undefined;
+let suspended = false;
+
+export function suspendDataAccess(value: boolean): void {
+  suspended = value;
+}
+
+export function isDataAccessSuspended(): boolean {
+  return suspended;
+}
+
+// A view may redraw while the system permission sheet is still open.
+// A missing cover should fall back to its icon without doing file I/O.
+export function coverIsVisible(path: string): boolean {
+  if (suspended) return false;
+  try {
+    return FileManager.existsSync(path);
+  } catch {
+    return false;
+  }
+}
+
+export function initializeDataPaths() {
+  if (suspended) throw new Error("尚未确认 Itemory 的数据访问权限。");
+  return (paths ??= buildDataPaths());
+}
 
 function assertSafeCoverFilename(filename: string): void {
   if (!/^[A-Za-z0-9-]+\.png$/.test(filename)) {
@@ -21,7 +53,7 @@ function assertSafeCoverFilename(filename: string): void {
 
 export function coverFilePath(filename: string): string {
   assertSafeCoverFilename(filename);
-  return Path.join(COVERS_DIR, filename);
+  return Path.join(initializeDataPaths().COVERS_DIR, filename);
 }
 
 /**
@@ -35,17 +67,15 @@ export const COVER_CACHE_ROOT_NAME = "itemory-cover-cache";
  * 数据根命名空间：缓存只属于固定的数据根，重启、更新与迁移都不共享文件。
  */
 export function coverCacheNamespace(): string {
-  const slash = ROOT_DIR.lastIndexOf("/");
-  const base = slash >= 0 ? ROOT_DIR.slice(slash + 1) : ROOT_DIR;
+  const { DATA_HOME } = initializeDataPaths();
+  const slash = DATA_HOME.lastIndexOf("/");
+  const base = slash >= 0 ? DATA_HOME.slice(slash + 1) : DATA_HOME;
   return base || "itemory";
 }
 
 export function coverCacheDirectory(): string {
-  return Path.join(
-    FileManager.temporaryDirectory,
-    COVER_CACHE_ROOT_NAME,
-    coverCacheNamespace(),
-  );
+  const namespace = coverCacheNamespace();
+  return Path.join(FileManager.temporaryDirectory, COVER_CACHE_ROOT_NAME, namespace);
 }
 
 /** UI 渲染用的临时封面路径：可随时删除，缺失时按需从 asset_blobs 重建。 */
@@ -56,19 +86,12 @@ export function coverCacheFilePath(filename: string): string {
 
 export function draftFilePath(filename: string): string {
   assertSafeCoverFilename(filename);
-  return Path.join(DRAFTS_DIR, filename);
-}
-
-let pathsReady = false;
-/** Data paths are fixed: no pointer file can redirect the live database. */
-export async function initializeDataPaths(): Promise<void> {
-  if (pathsReady) return;
-  pathsReady = true;
+  return Path.join(initializeDataPaths().DRAFTS_DIR, filename);
 }
 
 export async function ensureDataDirectories(): Promise<void> {
-  await initializeDataPaths();
-  for (const directory of [ROOT_DIR, COVERS_DIR, DRAFTS_DIR, PENDING_DIR]) {
+  const { DATA_HOME, COVERS_DIR, DRAFTS_DIR, PENDING_DIR } = initializeDataPaths();
+  for (const directory of [DATA_HOME, COVERS_DIR, DRAFTS_DIR, PENDING_DIR]) {
     if (!(await FileManager.exists(directory))) {
       await FileManager.createDirectory(directory, true);
     }

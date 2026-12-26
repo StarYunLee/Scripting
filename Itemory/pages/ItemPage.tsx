@@ -18,6 +18,7 @@ import {
   useEffect,
   useState,
 } from "scripting";
+import { coverIsVisible } from "../services/paths";
 import type {
   CategoryRecord,
   CostSummary,
@@ -713,7 +714,7 @@ export function ItemPage(props: { itemId: string; onUpdate?: () => void }) {
               frame={{ maxWidth: "infinity", alignment: "center" }}
               listRowSeparator="hidden"
             >
-              {coverPath && FileManager.existsSync(coverPath) ? (
+              {coverPath && coverIsVisible(coverPath) ? (
                 <Image
                   filePath={coverPath}
                   resizable

@@ -1,5 +1,6 @@
 import { coverFilePath, draftFilePath, ensureDataDirectories } from "./paths";
 import { ValidationCache } from "./validation-cache";
+import { SCRIPT_PERMISSIONS } from "./permissions";
 import { resolveCoverFile, type CoverFileResult } from "./asset-blob-store";
 
 const coverValidationCache = new ValidationCache<CoverReferenceResult>(
@@ -43,12 +44,23 @@ async function imageFromPicker(
 }
 
 export async function pickCoverImage(): Promise<UIImage | null> {
-  const results = await Photos.pick({
-    filter: PHPickerFilter.images(),
-    limit: 1,
-  });
-  const first = results[0];
-  return first ? imageFromPicker(first) : null;
+  // The system picker grants access to the selected image only.
+  let results: PHPickerResult[];
+  try {
+    results = await Photos.pick({ filter: PHPickerFilter.images(), limit: 1 });
+  } catch {
+    throw new Error(
+      `无法打开照片选择器。请重试，若曾拒绝照片访问，可在「${SCRIPT_PERMISSIONS}」检查权限。`,
+    );
+  }
+  if (!results.length) return null;
+  try {
+    const image = await imageFromPicker(results[0]);
+    if (image) return image;
+  } catch {
+    // Do not expose a temporary path or provider error in the editor.
+  }
+  throw new Error("无法读取所选图片，请重新选择或换一张图片。");
 }
 
 export type CoverCleanupStatus = "removed" | "missing" | "failed" | "skipped";

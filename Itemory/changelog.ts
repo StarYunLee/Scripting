@@ -6,6 +6,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG = [
   {
+    version: "26.1226.1",
+    date: "2026-12-26",
+    changes: [
+      "首次打开时先请求本机数据所需的权限。原生 Mac 会同时检查文件和 SQLite，缺少权限时可查看具体缺项并重新检查。",
+      "选照片和复制 AI 诊断信息时分别提示访问问题，取消选图仍可继续手动录入。",
+    ],
+  },
+  {
     version: "1.0.0",
     date: "2026-10-30",
     changes: [

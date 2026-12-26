@@ -194,7 +194,7 @@ export function buildDeleteItemMutationPayload(
   return { itemId, expectedRevision };
 }
 
-import { PENDING_DIR, ensureDataDirectories } from "./paths";
+import { ensureDataDirectories, initializeDataPaths, isDataAccessSuspended } from "./paths";
 import {
   getPendingState,
   setPendingState,
@@ -212,6 +212,12 @@ const activeCommands = new Set<string>();
 const knownFailedCommands = new Set<string>();
 let pendingDatabase: SQLite.Database | null = null;
 let inspectionVersion = 0;
+
+export function forgetPendingDatabase(): void {
+  pendingDatabase = null;
+  ++inspectionVersion;
+}
+
 const MUTATION_KINDS = new Set<MutationKind>([
   "data.import",
   "item.create",
@@ -237,7 +243,7 @@ function assertSafeCommandId(commandId: string): void {
 
 function pendingPath(commandId: string): string {
   assertSafeCommandId(commandId);
-  return `${PENDING_DIR}/${commandId}.json`;
+  return `${initializeDataPaths().PENDING_DIR}/${commandId}.json`;
 }
 
 function entryName(entry: string): string {
@@ -245,7 +251,7 @@ function entryName(entry: string): string {
 }
 
 function entryPath(entry: string): string {
-  return entry.includes("/") ? entry : `${PENDING_DIR}/${entry}`;
+  return entry.includes("/") ? entry : `${initializeDataPaths().PENDING_DIR}/${entry}`;
 }
 
 function parsePendingRecord(text: string): PendingRecord {
@@ -276,6 +282,7 @@ function parsePendingRecord(text: string): PendingRecord {
 
 async function writePendingAtomically(record: PendingRecord): Promise<void> {
   const target = pendingPath(record.commandId);
+  const { PENDING_DIR } = initializeDataPaths();
   const temporary = `${PENDING_DIR}/.${record.commandId}-${UUID.string()}.tmp`;
   await FileManager.writeAsString(temporary, JSON.stringify(record));
   try {
@@ -332,7 +339,7 @@ async function inspectPendingFiles(): Promise<{
   corrupt: PendingIssueSummary[];
 }> {
   await ensureDataDirectories();
-  const entries = await FileManager.readDirectory(PENDING_DIR);
+  const entries = await FileManager.readDirectory(initializeDataPaths().PENDING_DIR);
   const valid: PendingMutation[] = [];
   const corrupt: PendingIssueSummary[] = [];
   for (const entry of entries) {
@@ -365,12 +372,18 @@ async function inspectPendingFiles(): Promise<{
 }
 
 export async function refreshPendingState(): Promise<void> {
-  if (!pendingDatabase) {
+  // Cleanup can finish while the foreground permission sheet is open. The
+  // authorized resume path will reconcile again, without reopening a stale DB.
+  if (isDataAccessSuspended()) return;
+  let db = pendingDatabase;
+  if (!db) {
     const { getDatabase } = await import("./db");
-    pendingDatabase = await getDatabase();
+    if (isDataAccessSuspended()) return;
+    db = await getDatabase();
   }
+  if (isDataAccessSuspended()) return;
   try {
-    await reconcilePendingMutations(pendingDatabase);
+    await reconcilePendingMutations(db);
   } catch {
     /* reconcile publishes the storage error; do not reverse commit truth. */
   }
@@ -699,6 +712,7 @@ export async function resolveUncommittedPendingMutations(
 /** Preserve corrupt journals for diagnosis while moving them out of the active .json set. */
 export async function quarantineCorruptPendingMutations(): Promise<number> {
   const inspected = await inspectPendingFiles();
+  const { PENDING_DIR } = initializeDataPaths();
   let moved = 0;
   for (const issue of inspected.corrupt) {
     const source = `${PENDING_DIR}/${issue.id}`;

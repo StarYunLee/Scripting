@@ -5,15 +5,10 @@
  * nothing here dispatches on a backup generation.
  */
 import { Path } from "scripting";
-import { DATA_HOME, ROOT_DIR } from "./paths";
+import { initializeDataPaths } from "./paths";
 import { assertPlainFile } from "./backup-safe";
 import { BACKUP_RECEIPT_KIND } from "./backup-format";
 
-// A bounded, short-lived recovery workspace. Not a data generation or another data store.
-export const RESTORE_WORK = Path.join(DATA_HOME, "restore-work");
-export const MANIFEST = Path.join(RESTORE_WORK, "manifest.json");
-/** Staged copy of the single-file snapshot. */
-export const SINGLE_SNAPSHOT = Path.join(RESTORE_WORK, "snapshot.sqlite");
 export const RECEIPT_KIND = BACKUP_RECEIPT_KIND;
 export const MAX_BYTES = 32 * 1024 * 1024;
 
@@ -133,19 +128,18 @@ export async function receipts(db: SQLite.Database): Promise<ReceiptRow[]> {
 }
 
 export async function assertNoPendingFiles(): Promise<void> {
-  for (const base of new Set([DATA_HOME, ROOT_DIR])) {
-    for (const name of ["pending", "exchange-journals"]) {
-      const dir = Path.join(base, name);
-      if (await has(dir)) {
-        demand(!(await FileManager.isLink(dir)), "待决目录不能为链接");
-        const entries = await FileManager.readDirectory(dir);
-        demand(
-          !entries.some(
-            (entry) => entry.endsWith(".json") || entry.endsWith(".next"),
-          ),
-          "暂存后仍有待决操作，请先核对，未恢复或删除记录",
-        );
-      }
+  const { DATA_HOME } = initializeDataPaths();
+  for (const name of ["pending", "exchange-journals"]) {
+    const dir = Path.join(DATA_HOME, name);
+    if (await has(dir)) {
+      demand(!(await FileManager.isLink(dir)), "待决目录不能为链接");
+      const entries = await FileManager.readDirectory(dir);
+      demand(
+        !entries.some(
+          (entry) => entry.endsWith(".json") || entry.endsWith(".next"),
+        ),
+        "暂存后仍有待决操作，请先核对，未恢复或删除记录",
+      );
     }
   }
 }
@@ -209,6 +203,7 @@ export async function cleanupCompleted(
     row.result_id === "complete" && /^restore-[A-Fa-f0-9-]{36}$/.test(row.command_id),
     "恢复完成凭据格式错误",
   );
+  const { DATA_HOME, RESTORE_WORK, DB_PATH } = initializeDataPaths();
   const pointer = Path.join(DATA_HOME, "active.json");
   if (await has(pointer)) await removeVerified(pointer);
   demand(!(await has(pointer)), "旧恢复指针未清理，请重新打开继续核对");
@@ -222,7 +217,7 @@ export async function cleanupCompleted(
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) {
       await new Promise<void>((resolve) => setTimeout(resolve, 150 * attempt));
-      handle = openRestore(Path.join(DATA_HOME, "data.sqlite"));
+      handle = openRestore(DB_PATH);
     }
     try {
       await transaction(handle, [remove]);
