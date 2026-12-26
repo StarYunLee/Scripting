@@ -13,7 +13,7 @@ body:
     id: project
     attributes:
       label: 涉及的脚本项目
-      placeholder: "例如：AI Usage / GitHub Stars / Icon Library / Surge Metrics"
+      placeholder: "例如：AI Usage / GitHub Stars / Icon Library / Itemory / Surge Metrics"
     validations:
       required: true
 
@@ -22,7 +22,7 @@ body:
     attributes:
       label: 脚本版本
       description: 可从脚本的关于页、更新日志或 script.json 查看；找不到请写“不确定”。
-      placeholder: "例如：1.8.0"
+      placeholder: "例如：26.1226.1"
     validations:
       required: true
 
@@ -37,7 +37,7 @@ body:
   - type: input
     id: device
     attributes:
-      label: 设备与 iOS / iPadOS 版本
+      label: 设备与 iOS / iPadOS / macOS 版本
       placeholder: "例如：iPhone 15 Pro / iOS 26.0"
     validations:
       required: true
@@ -58,7 +58,7 @@ body:
     id: behavior
     attributes:
       label: 实际发生了什么，预期应该怎样
-      description: 请说清具体操作、错误表现和预期结果，不要只写“不能用”。
+      description: 请说明具体操作、错误表现和预期结果。涉及权限时可注明首次运行或具体操作、缺少的权限名称和已做的选择。
       placeholder: |
         实际结果：
         预期结果：

@@ -6,7 +6,9 @@
 
 点击项目名查看源码与使用说明，点击「一键导入」直接用 Scripting 安装。各项目均已启用每日自动更新检查。
 
-| 项目 | 简介 | 版本 | 安装 |
+新版本按上海日期和项目分别编号。以 `v26.1226.1` 为例，它是该项目 2026 年 12 月 26 日的第 1 个版本。同日再次更新时末位递增，换日从 1 开始。表中列出源码版本，可安装版本以对应的 `.scripting` 包为准。
+
+| 项目 | 简介 | 源码版本 | 安装 |
 |---|---|---|---|
 | [AI Usage](./AI%20Usage/) | 多平台 AI 用量聚合与桌面看板 | `1.9.0` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FAI-Usage.scripting%22%5D) |
 | [GitHub Stars](./GitHub%20Stars/) | GitHub Stars 与仓库管理 | `1.1.1` | [一键导入](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fraw.githubusercontent.com%2FStarYunLee%2FScripting%2Fmain%2FGitHub-Stars.scripting%22%5D) |
